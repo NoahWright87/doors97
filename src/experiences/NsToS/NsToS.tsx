@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { fsStore } from "../NsDoors97/filesystem/FileSystemStore";
 import { ROOT_ID, type FSFile } from "../NsDoors97/filesystem/types";
+import { findStandaloneExecutable, findStandaloneByBareName } from "./standaloneExecutables";
 import "./NsToS.css";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -119,6 +120,38 @@ export default function NsToS() {
       const cmd = (spaceIdx === -1 ? normalized : normalized.slice(0, spaceIdx)).toUpperCase();
       const argStr = spaceIdx === -1 ? "" : normalized.slice(spaceIdx + 1);
       const args = argStr.split(/\s+/).filter(Boolean);
+
+      // Full-page standalone programs (HELL.EXE, SHMUP.EXE) — see standaloneExecutables.ts
+      const exe = findStandaloneExecutable(cmd);
+      if (exe) {
+        if (exe.requiresFileInCwd) {
+          const file = fsStore.findChild(cwdId, exe.command);
+          if (!file || file.kind !== "file") {
+            addLines([
+              { text: `Bad command or file name - "${trimmed}"` },
+              ...(exe.notFoundHint ? [{ text: exe.notFoundHint }] : []),
+              { text: "" },
+            ]);
+            return;
+          }
+        }
+        addLines(exe.loadingLines.map((text) => ({ text })));
+        const target = exe.target;
+        setTimeout(() => {
+          if (target.kind === "route") navigate(target.path);
+          else window.location.href = target.url;
+        }, exe.launchDelayMs);
+        return;
+      }
+      const bare = findStandaloneByBareName(cmd);
+      if (bare) {
+        addLines([
+          { text: `Bad command or file name - "${trimmed}"` },
+          { text: `Did you mean: ${bare.command}` },
+          { text: "" },
+        ]);
+        return;
+      }
 
       switch (cmd) {
         case "CLS": {
@@ -411,55 +444,6 @@ export default function NsToS() {
         case "DOORS": {
           addLines([{ text: "" }, { text: "Loading NS Doors 97..." }, { text: "" }]);
           setTimeout(() => navigate("/", { state: { fromTos: true } }), 800);
-          break;
-        }
-
-        case "HELL.EXE": {
-          const hellFile = fsStore.findChild(cwdId, "HELL.EXE");
-          if (!hellFile || hellFile.kind !== "file") {
-            addLines([
-              { text: `Bad command or file name - "${trimmed}"` },
-              { text: `HINT: Navigate to the EGO folder first. Try: cd EGO` },
-              { text: "" },
-            ]);
-            break;
-          }
-          addLines([
-            { text: "" },
-            { text: "HELL v0.3 — EGO SOFTWARE INC." },
-            { text: "Loading..." },
-            { text: "" },
-          ]);
-          setTimeout(() => navigate("/hell"), 900);
-          break;
-        }
-
-        case "HELL": {
-          addLines([
-            { text: `Bad command or file name - "${trimmed}"` },
-            { text: `Did you mean: HELL.EXE` },
-            { text: "" },
-          ]);
-          break;
-        }
-
-        case "SHMUP.EXE": {
-          addLines([
-            { text: "" },
-            { text: "NOAHSOFT presents: SHMUP" },
-            { text: "Loading... (placeholder build)" },
-            { text: "" },
-          ]);
-          setTimeout(() => { window.location.href = "/shmup/"; }, 800);
-          break;
-        }
-
-        case "SHMUP": {
-          addLines([
-            { text: `Bad command or file name - "${trimmed}"` },
-            { text: `Did you mean: SHMUP.EXE` },
-            { text: "" },
-          ]);
           break;
         }
 

@@ -331,7 +331,7 @@ Reads and writes `TR_SCORES_ID`. The file lives in `C:\Programs\Games\Typing Rac
 
 ### NS-TOS terminal
 
-Uses folder IDs as the current working directory (`cwd`). `CD`, `DIR`, `TYPE`, `MKDIR`, `RMDIR`, `DEL`, `REN`, and `ECHO text > file` all operate on `fsStore`. `HELL.EXE` can only be run when the cwd contains a file with `appId === "tos-only"`.
+Uses folder IDs as the current working directory (`cwd`). `CD`, `DIR`, `TYPE`, `MKDIR`, `RMDIR`, `DEL`, `REN`, and `ECHO text > file` all operate on `fsStore`. Full-page programs (`HELL.EXE`, `SHMUP.EXE`) are listed in `NsToS/standaloneExecutables.ts`; `HELL.EXE` only runs when the cwd holds a `HELL.EXE` file. See [ns-tos-executables.spec.md](ns-tos-executables.spec.md).
 
 ## Desktop icon rendering
 

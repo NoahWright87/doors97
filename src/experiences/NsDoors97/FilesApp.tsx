@@ -173,7 +173,7 @@ export default function FilesApp({
     if (file.appId) {
       if (file.appId === "tos-only") {
         showDialog(
-          "HELL.EXE must be launched from NS-TOS.\n\nOpen NS-TOS and type:\n  HELL.EXE\n\nDouble-clicking does not work.",
+          `${file.name} must be launched from NS-TOS.\n\nOpen NS-TOS and type:\n  ${file.name}\n\nDouble-clicking does not work.`,
           { title: "Cannot Run Program", icon: "⛔" }
         );
         return;

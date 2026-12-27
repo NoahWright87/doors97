@@ -109,7 +109,7 @@ A Win95-style folder browser driven entirely by the virtual filesystem.
 - Clicking a folder navigates into it; clicking a file dispatches by type:
   - Text-like files (`text`, `bat`, `sys`, `ini`, `dat` with content) → open in Notebook
   - `.exe` with `appId` → open that app window
-  - `.exe` with `appId: "tos-only"` → dialog explaining NS-TOS launch requirement
+  - `.exe` with `appId: "tos-only"` → dialog naming the file and explaining it must be launched from NS-TOS (see [ns-tos-executables.spec.md](ns-tos-executables.spec.md))
   - `.wav` with `appId: "sound-recorder"` → open Sound Recorder with that recording
   - `.tmp` → "file damaged" error dialog
   - `.zip`, `.bmp`, `.png`, `.wav` (no app) → "need additional program" error dialog
