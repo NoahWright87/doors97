@@ -37,6 +37,8 @@ export const SHMUP_EDITOR_UNITS_ID = "fs:shmup-editor-units";
 export const SHMUP_EDITOR_UNIT_DRAFT_ID = "fs:shmup-editor-unit-draft";
 export const SHMUP_EDITOR_TILE_DRAFT_ID = "fs:shmup-editor-tile-draft";
 export const SHMUP_EDITOR_LEVEL_ID  = "fs:shmup-editor-level";
+export const SCREENSAVER_SETTINGS_ID = "fs:screensaver-settings";
+export const BOOTLOG_ID             = "fs:bootlog";
 
 export type FSFileType =
   | "text" | "exe" | "bat" | "sys" | "scr" | "drv"

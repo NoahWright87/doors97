@@ -256,6 +256,8 @@ EGO_ID       = "fs:ego"          HELL game folder
 NS_ART_BACKUP_ID = "fs:nsart-backup"   NS Art auto-save
 DH_SCORES_ID     = "fs:scores-dh"      Duck & Learn SCORES.DAT
 TR_SCORES_ID     = "fs:scores-tr"      Typing Racer SCORES.DAT
+SCREENSAVER_SETTINGS_ID = "fs:screensaver-settings"  C:\System\SCRNSAVE.DAT (per-screensaver settings)
+BOOTLOG_ID       = "fs:bootlog"        C:\System\BOOTLOG.TXT (boot-screen cooldown)
 ```
 
 Add new stable IDs here when an app needs to find a specific file without traversing the tree.

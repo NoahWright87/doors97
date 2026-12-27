@@ -7,10 +7,12 @@ import {
   JP_SCORES_ID, JP_STATE_ID, JP_IMAGE_ID,
   SHMUP_FOLDER_ID, SHMUP_EXE_ID, SHMUP_SPRITES_ID, SHMUP_SAVES_ID,
   SHMUP_EDITOR_FOLDER_ID, SHMUP_EDITOR_EXE_ID, SHMUP_EDITOR_TILES_ID, SHMUP_EDITOR_UNITS_ID, SHMUP_EDITOR_UNIT_DRAFT_ID, SHMUP_EDITOR_TILE_DRAFT_ID, SHMUP_EDITOR_LEVEL_ID,
+  SYSTEM_ID, SCREENSAVER_SETTINGS_ID, BOOTLOG_ID,
 } from "./types";
 import { THEME_INI } from "../themeTokens";
 import { StorageAdapter, LocalStorageAdapter } from "./StorageAdapter";
 import { seedFileSystem } from "./seed";
+import { importLegacyShellSettings, hasLegacyShellSettings } from "./legacyShellSettings";
 
 const FS_KEY = "ns97_fs_v1";
 
@@ -303,17 +305,26 @@ export class FileSystemStore {
 
   private load(): void {
     const raw = this.adapter.getItem(FS_KEY);
+    let loaded = false;
     if (raw) {
       try {
         const entries = JSON.parse(raw) as [string, FSNode][];
         this.nodes = new Map<string, FSNode>(entries);
         this.migrate();
-        return;
+        loaded = true;
       } catch {
         console.warn("[FS] Corrupt data, re-seeding");
       }
     }
-    this.batch(() => seedFileSystem(this));
+    if (!loaded) this.batch(() => seedFileSystem(this));
+    this.importLegacy();
+  }
+
+  /** One-time import of settings older sessions kept outside the FS. */
+  private importLegacy(): void {
+    if (hasLegacyShellSettings(this.adapter)) {
+      this.batch(() => importLegacyShellSettings(this, this.adapter));
+    }
   }
 
   private migrate(): void {
@@ -975,6 +986,25 @@ export class FileSystemStore {
             } as FSFile);
             changed = true;
           }
+        }
+      }
+    }
+
+    // Ensure OS shell settings files exist (existing sessions)
+    if (this.nodes.get(SYSTEM_ID)?.kind === "folder") {
+      const shellFiles: [string, string, FSFileType, string][] = [
+        [SCREENSAVER_SETTINGS_ID, "SCRNSAVE.DAT", "dat",  "application/json"],
+        [BOOTLOG_ID,              "BOOTLOG.TXT",  "text", "text/plain"],
+      ];
+      for (const [id, name, fileType, mimeType] of shellFiles) {
+        if (!this.nodes.has(id)) {
+          this.nodes.set(id, {
+            id, kind: "file", name, parentId: SYSTEM_ID,
+            createdAt: Date.now(), modifiedAt: Date.now(),
+            fileType, content: "", mimeType,
+            system: false, readonly: false,
+          } as FSFile);
+          changed = true;
         }
       }
     }
