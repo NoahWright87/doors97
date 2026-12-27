@@ -1,0 +1,39 @@
+name: Storage boundary
+
+# Blocks raw browser storage access (localStorage, sessionStorage, IndexedDB,
+# CacheStorage, OPFS, the serialized filesystem blob, backend internals)
+# outside src/experiences/NsDoors97/filesystem/. See #253 and
+# scripts/check-storage-boundary.mjs. Known debt is listed, file by file, in
+# scripts/storage-boundary-baseline.json and may only shrink.
+#
+# To make this blocking, add the "Storage boundary / check" status as a
+# required check in the main branch ruleset.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # Only the TypeScript parser is needed; skip install scripts.
+      - run: npm ci --ignore-scripts
+
+      - name: Checker fixture tests
+        run: npm run test:storage-boundary
+
+      - name: Check for raw storage access outside the filesystem backend
+        run: npm run check:storage

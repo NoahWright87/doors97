@@ -116,6 +116,12 @@ The `FileSystemStore` constructor accepts any `StorageAdapter`. Swapping to Inde
 
 **Never** bypass the adapter with direct `localStorage` calls inside app code. Always go through `fsStore` or the adapter.
 
+### Boundary check (CI)
+
+`npm run check:storage` (`scripts/check-storage-boundary.mjs`) parses every production source file under `src/` and `games/` and reports raw storage access outside the approved backend path, `src/experiences/NsDoors97/filesystem/`. It catches `localStorage`, `sessionStorage`, `indexedDB`, `caches`, OPFS (`navigator.storage.getDirectory`), `showDirectoryPicker`, the `Storage`/`IDB*`/`CacheStorage` constructors used as values, the `"ns97_fs_v1"` blob key, and imports of `LocalStorageAdapter`, whether reached as a bare global, through `window`/`globalThis`/`self`, by bracket notation, through an alias or by destructuring. Comments, strings, type annotations and test files are ignored. There is no inline disable comment.
+
+Existing debt is listed file by file in `scripts/storage-boundary-baseline.json`. A file may never exceed its baseline count, and new files start at zero. When a migration removes access, the check says so; shrink the baseline with `npm run check:storage -- --update`. `--strict` ignores the baseline; it becomes the CI mode once the baseline is empty. The GitHub Actions workflow **Storage boundary** runs the checker and its fixture tests (`npm run test:storage-boundary`) on every PR and on pushes to `main`.
+
 ### Storage key
 
 The entire tree is serialized as `JSON.stringify([...Map.entries()])` under the key `"ns97_fs_v1"`. The Map maps node ID strings to `FSNode` objects. Deserialization reconstructs the Map with `new Map<string, FSNode>(entries)`.
