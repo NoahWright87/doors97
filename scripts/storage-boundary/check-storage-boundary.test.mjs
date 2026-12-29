@@ -4,8 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { scanTree, scanSource, compareToBaseline } from "../check-storage-boundary.mjs";
+import { scanTree, scanSource, compareToBaseline, baselineGrowth } from "../check-storage-boundary.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CHECK = join(HERE, "..", "check-storage-boundary.mjs");
@@ -30,11 +32,15 @@ test("GUI app code that bypasses the filesystem fails, every way it tries", () =
 test("OS shell code that uses backend internals, OPFS or CacheStorage fails", () => {
   const hits = scanTree(BAD);
   assert.deepEqual(apisIn(hits, "src/experiences/NsDoors97/shellSettings.ts"), [
+    "IDBCursorWithValue",             // instanceof IDBCursorWithValue
+    "IDBVersionChangeEvent",          // new IDBVersionChangeEvent()
     "LocalStorageAdapter",            // import
     "LocalStorageAdapter",            // new LocalStorageAdapter()
     "Storage",                        // Storage.prototype
     "caches",                         // self.caches
     "navigator.storage.getDirectory", // OPFS
+    "showOpenFilePicker",             // window.showOpenFilePicker()
+    "showSaveFilePicker",             // bare showSaveFilePicker()
   ]);
 });
 
@@ -86,4 +92,30 @@ test("the baseline allows known debt but not growth", () => {
   const { violations, shrinkable } = compareToBaseline(hits, stale);
   assert.equal(violations.length, 0);
   assert.deepEqual(shrinkable, [{ file: "src/gone.ts", api: "localStorage", allowed: 2, now: 0 }]);
+});
+
+test("a PR can't raise the baseline above the base branch's", () => {
+  const base = { "src/a.ts": { localStorage: 2 } };
+  assert.deepEqual(baselineGrowth({ "src/a.ts": { localStorage: 1 } }, base), []);
+  assert.deepEqual(baselineGrowth({ "src/a.ts": { localStorage: 3 } }, base),
+    [{ file: "src/a.ts", api: "localStorage", allowed: 2, now: 3 }]);
+  assert.deepEqual(baselineGrowth({ "src/b.ts": { indexedDB: 1 } }, base),
+    [{ file: "src/b.ts", api: "indexedDB", allowed: 0, now: 1 }]);
+});
+
+test("the CLI fails when the baseline was bumped to hide a new access", () => {
+  const dir = mkdtempSync(join(tmpdir(), "storage-boundary-"));
+  const hits = scanTree(BAD);
+  const bumped = {};
+  for (const h of hits) { bumped[h.file] ??= {}; bumped[h.file][h.api] = (bumped[h.file][h.api] ?? 0) + 1; }
+  const bumpedPath = join(dir, "bumped.json");
+  const basePath = join(dir, "base.json");
+  writeFileSync(bumpedPath, JSON.stringify(bumped));
+  writeFileSync(basePath, "{}");
+
+  const withoutCeiling = spawnSync(process.execPath, [CHECK, "--root", BAD, "--baseline", bumpedPath], { encoding: "utf8" });
+  assert.equal(withoutCeiling.status, 0, withoutCeiling.stderr);
+  const withCeiling = spawnSync(process.execPath, [CHECK, "--root", BAD, "--baseline", bumpedPath, "--ceiling", basePath], { encoding: "utf8" });
+  assert.equal(withCeiling.status, 1);
+  assert.match(withCeiling.stderr, /baseline may only shrink/);
 });

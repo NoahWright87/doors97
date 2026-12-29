@@ -35,5 +35,16 @@ jobs:
       - name: Checker fixture tests
         run: npm run test:storage-boundary
 
+      # On a PR, the base branch's baseline is the ceiling, so a PR can't hide
+      # a new access by raising the debt list.
+      - name: Get the base branch's baseline
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --depth=1 origin "$BASE_REF"
+          git show "origin/$BASE_REF:scripts/storage-boundary-baseline.json" > "$RUNNER_TEMP/base-baseline.json" \
+            || rm -f "$RUNNER_TEMP/base-baseline.json"
+
       - name: Check for raw storage access outside the filesystem backend
-        run: npm run check:storage
+        run: npm run check:storage -- --ceiling "$RUNNER_TEMP/base-baseline.json"

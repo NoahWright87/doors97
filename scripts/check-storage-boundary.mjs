@@ -12,6 +12,9 @@
 //   node scripts/check-storage-boundary.mjs --strict     ignore the baseline (final, zero-debt mode)
 //   node scripts/check-storage-boundary.mjs --update     rewrite the baseline to the current state
 //   node scripts/check-storage-boundary.mjs --root DIR   scan another tree (used by the fixture tests)
+//   node scripts/check-storage-boundary.mjs --ceiling FILE
+//        also fail if the baseline raises any count above FILE (CI passes the
+//        base branch's baseline here, so a PR can't grow the debt list)
 //
 // Exit status is non-zero whenever a violation is not covered by the baseline.
 // There is deliberately no inline "disable" comment: the only ways to allow
@@ -39,11 +42,12 @@ const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 /** Always a storage API, whatever object it is read from. */
 const STRONG_NAMES = new Set(["localStorage", "sessionStorage", "indexedDB"]);
 /** Storage APIs whose names are also ordinary words; flagged as bare globals or on a global object. */
-const WEAK_NAMES = new Set(["caches", "showDirectoryPicker"]);
+const WEAK_NAMES = new Set(["caches", "showDirectoryPicker", "showOpenFilePicker", "showSaveFilePicker"]);
 /** Constructors/interfaces flagged only when used as values (not as type annotations). */
 const VALUE_ONLY_NAMES = new Set([
   "Storage", "CacheStorage", "IDBFactory", "IDBDatabase", "IDBKeyRange", "IDBObjectStore",
-  "IDBTransaction", "IDBRequest", "IDBOpenDBRequest", "IDBCursor", "IDBIndex",
+  "IDBTransaction", "IDBRequest", "IDBOpenDBRequest", "IDBCursor", "IDBCursorWithValue", "IDBIndex",
+  "IDBVersionChangeEvent",
 ]);
 const GLOBAL_OBJECTS = new Set(["window", "globalThis", "self", "top", "parent", "frames"]);
 /** Backend internals that only the filesystem layer may import or name. */
@@ -209,6 +213,18 @@ export function compareToBaseline(hits, baseline) {
   return { violations, shrinkable };
 }
 
+/** Baseline entries that are higher than the ceiling (the base branch's baseline). */
+export function baselineGrowth(baseline, ceiling) {
+  const grown = [];
+  for (const [file, apis] of Object.entries(baseline)) {
+    for (const [api, count] of Object.entries(apis)) {
+      const allowed = ceiling[file]?.[api] ?? 0;
+      if (count > allowed) grown.push({ file, api, allowed, now: count });
+    }
+  }
+  return grown;
+}
+
 // ── CLI ──────────────────────────────────────────────────────────────────────
 
 function main(argv) {
@@ -231,6 +247,22 @@ function main(argv) {
 
   const baseline = strict || !existsSync(baselinePath) ? {} : JSON.parse(readFileSync(baselinePath, "utf8"));
   const { violations, shrinkable } = compareToBaseline(hits, baseline);
+
+  const ceilingIdx = argv.indexOf("--ceiling");
+  if (ceilingIdx >= 0 && !strict) {
+    const ceilingPath = argv[ceilingIdx + 1];
+    if (ceilingPath && existsSync(ceilingPath)) {
+      const grown = baselineGrowth(baseline, JSON.parse(readFileSync(ceilingPath, "utf8")));
+      if (grown.length) {
+        console.error("Storage boundary check failed: the baseline may only shrink, but this change raises it.\n");
+        for (const g of grown) console.error(`  ${g.file}: ${g.api} ${g.allowed} -> ${g.now}`);
+        console.error(`\n${REMEDIATION}`);
+        return 1;
+      }
+    } else {
+      console.log("No baseline on the base branch yet; skipping the baseline-growth check.");
+    }
+  }
 
   if (shrinkable.length && !strict) {
     console.log("Storage debt went down. Shrink the baseline with `npm run check:storage -- --update`:");
