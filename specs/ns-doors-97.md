@@ -28,7 +28,8 @@ NsDoors97Page
 
 ## Boot screen
 
-On first visit (or after 30 minutes of absence), a BIOS-style boot sequence plays before the desktop appears:
+On first visit (or after 30 minutes of absence), a BIOS-style boot sequence plays before the desktop appears. The last boot time is kept in `C:\System\BOOTLOG.TXT` as `LastBoot=<ms timestamp>`; emptying or deleting that line makes the next visit boot again.
+
 
 - Randomised CPU name, RAM count, drive detection, IRQ table, and POST messages.
 - Noahsoft splash screen with progress bar.
@@ -164,6 +165,8 @@ A fake browser window with an address bar and navigation buttons. Loads hardcode
 
 Lets the user choose the active screensaver (Starfield, Fireworks, Bouncing Shapes), set idle timeout, and preview the screensaver immediately.
 
+The selection and timeout persist to the `[Screen]` section of `C:\System\system.ini`; per-screensaver settings (speed, count, colors…) persist as JSON in `C:\System\SCRNSAVE.DAT`.
+
 ## App: Display properties
 
 Lets the user configure the desktop background:
@@ -171,7 +174,7 @@ Lets the user configure the desktop background:
 - **Solid color** — any hex color (default: `#cc4400` orange)
 - **Wallpaper** — preset images (Sunset, Arch) or a custom uploaded image, with cover/contain fit
 
-Settings persist to `localStorage` (separate from the FS).
+Settings persist to the `[Desktop]` section of `C:\System\system.ini`. Once `system.ini` has been edited (by this dialog or by hand), it is authoritative; until then the seeded defaults apply. A custom uploaded wallpaper image lasts for the current session only.
 
 ## Taskbar
 
@@ -202,9 +205,11 @@ Clicking outside the menu closes it.
 - Activates after configurable idle timeout (no mouse movement, click, key, or touch).
 - Available screensavers: Starfield, Fireworks, Bouncing Shapes.
 - Moving the mouse or clicking dismisses the screensaver.
-- Settings persisted via `screensaverSettings.ts` (not in the FS — separate localStorage key).
+- Settings persisted via `screensaverSettings.ts` to `system.ini` (`[Screen]`) and `C:\System\SCRNSAVE.DAT`.
 
 ## Virtual filesystem integration
+
+All OS shell state (desktop background, screensaver selection and settings, last boot time) lives in the FS. Sessions from before this moved import their old browser-storage settings once on load, via `filesystem/legacyShellSettings.ts`, which then removes the old keys.
 
 The desktop, My Doors, Notebook, NS Art, Sound Recorder, Duck & Learn, and Typing Racer all use the FS. Score files are plain text/JSON stored in each game's sub-folder under `C:\Programs\Games\`. Opening a `SCORES.DAT` file in Notebook shows the raw scores; editing and saving changes the score — this is intentional (the hackable OS philosophy).
 

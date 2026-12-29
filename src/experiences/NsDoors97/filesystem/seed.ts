@@ -9,6 +9,7 @@ import {
   JB_SCORES_ID, BB_SCORES_ID,
   JP_SCORES_ID, JP_STATE_ID, JP_IMAGE_ID,
   SHMUP_EDITOR_FOLDER_ID, SHMUP_EDITOR_EXE_ID, SHMUP_EDITOR_TILES_ID, SHMUP_EDITOR_UNITS_ID, SHMUP_EDITOR_UNIT_DRAFT_ID, SHMUP_EDITOR_TILE_DRAFT_ID, SHMUP_EDITOR_LEVEL_ID,
+  SCREENSAVER_SETTINGS_ID, BOOTLOG_ID,
 } from "./types";
 import { THEME_INI } from "../themeTokens";
 
@@ -541,6 +542,8 @@ export function seedFileSystem(store: FileSystemStore): void {
   store.createFile(SYSTEM_ID, "doors.ini",    { fileType: "ini", content: DOORS_INI });
   store.createFile(SYSTEM_ID, "system.ini",   { id: SYSTEM_INI_ID, fileType: "ini", content: SYSTEM_INI });
   store.createFile(SYSTEM_ID, "theme.ini",    { id: THEME_INI_ID, fileType: "ini", content: THEME_INI });
+  store.createFile(SYSTEM_ID, "SCRNSAVE.DAT", { id: SCREENSAVER_SETTINGS_ID, fileType: "dat", mimeType: "application/json" });
+  store.createFile(SYSTEM_ID, "BOOTLOG.TXT",  { id: BOOTLOG_ID, fileType: "text" });
 
   const driversDir = store.createFolder(SYSTEM_ID, "Drivers");
   store.createFile(driversDir.id, "mouse.drv",   { fileType: "drv" });

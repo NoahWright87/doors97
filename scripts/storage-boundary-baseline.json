@@ -54,18 +54,9 @@
   "src/experiences/NsArt/NsArt.tsx": {
     "localStorage": 2
   },
-  "src/experiences/NsDoors97/BootScreen.tsx": {
-    "localStorage": 2
-  },
   "src/experiences/NsDoors97/SoundRecorder.tsx": {
     "indexedDB": 1,
     "localStorage": 4
-  },
-  "src/experiences/NsDoors97/desktopSettings.ts": {
-    "localStorage": 2
-  },
-  "src/experiences/NsDoors97/screensaverSettings.ts": {
-    "localStorage": 3
   },
   "src/experiences/TicTacToe/TicTacToe.tsx": {
     "localStorage": 2

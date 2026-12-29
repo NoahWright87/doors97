@@ -2,29 +2,26 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { randomDelay, chunkIncrement, makeSleep } from "../../utils/retroTiming";
 import logoUrl from "./doors97-logo.png";
 import "./BootScreen.css";
+import { fsStore } from "./filesystem/FileSystemStore";
+import { BOOTLOG_ID } from "./filesystem/types";
 
-// ── localStorage helpers ───────────────────────────────────────────────────
+// ── Boot log (C:\System\BOOTLOG.TXT) ───────────────────────────────────────
 
-const BOOT_KEY = "ns_doors_last_boot";
 const BOOT_COOLDOWN = 30 * 60 * 1000; // 30 minutes
 
+function readLastBoot(): number | null {
+  const content = fsStore.getFile(BOOTLOG_ID)?.content ?? "";
+  const match = /LastBoot=(\d+)/.exec(content);
+  return match ? parseInt(match[1], 10) : null;
+}
+
 export function shouldShowBoot(): boolean {
-  try {
-    const raw = localStorage.getItem(BOOT_KEY);
-    if (!raw) return true;
-    const ts = parseInt(raw, 10);
-    return isNaN(ts) || Date.now() - ts > BOOT_COOLDOWN;
-  } catch {
-    return false;
-  }
+  const ts = readLastBoot();
+  return ts === null || Date.now() - ts > BOOT_COOLDOWN;
 }
 
 function markBooted(): void {
-  try {
-    localStorage.setItem(BOOT_KEY, String(Date.now()));
-  } catch {
-    // ignore
-  }
+  fsStore.writeFile(BOOTLOG_ID, `LastBoot=${Date.now()}\n`);
 }
 
 // ── Random content ─────────────────────────────────────────────────────────

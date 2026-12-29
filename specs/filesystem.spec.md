@@ -97,6 +97,9 @@ All stable IDs are declared as constants in `types.ts` and re-exported from the 
 | `NS_ART_BACKUP_ID` | `"fs:nsart-backup"` | NS Art auto-save (`Untitled.nsart` in `C:\Programs\Accessories\NS Art\`) |
 | `DH_SCORES_ID` | `"fs:scores-dh"` | Duck & Learn (`SCORES.DAT` in `C:\Programs\Games\Duck & Learn\`) |
 | `TR_SCORES_ID` | `"fs:scores-tr"` | Typing Racer (`SCORES.DAT` in `C:\Programs\Games\Typing Racer\`) |
+| `SYSTEM_INI_ID` | `"fs:system-ini"` | OS shell: `[Desktop]` background and `[Screen]` screensaver selection/timeout (`C:\System\system.ini`) |
+| `SCREENSAVER_SETTINGS_ID` | `"fs:screensaver-settings"` | OS shell: per-screensaver settings JSON (`C:\System\SCRNSAVE.DAT`) |
+| `BOOTLOG_ID` | `"fs:bootlog"` | OS shell: `LastBoot=<ms>` for the boot-screen cooldown (`C:\System\BOOTLOG.TXT`) |
 
 ## Storage layer
 
@@ -115,6 +118,10 @@ interface StorageAdapter {
 The `FileSystemStore` constructor accepts any `StorageAdapter`. Swapping to IndexedDB requires only a new adapter class — no other changes.
 
 **Never** bypass the adapter with direct `localStorage` calls inside app code. Always go through `fsStore` or the adapter.
+
+### Legacy import
+
+`filesystem/legacyShellSettings.ts` is the one place that still knows the browser-storage keys older sessions used for OS shell settings (`ns-desktop-settings`, `ns-screensaver-config`, `ns_doors_last_boot`). After every `load()` (and `migrate()`), if any of those keys exist, it copies them into `system.ini`, `SCRNSAVE.DAT` and `BOOTLOG.TXT` through the adapter, then removes them, so the import runs once. Desktop and screensaver-selection keys are only imported into an unedited `system.ini`, because an edited one was already authoritative.
 
 ### Boundary check (CI)
 
@@ -284,6 +291,7 @@ C:\
       Flying Toasters.scr (stub)
   System\
     config.sys, autoexec.bat, win.ini, system.ini  (readonly)
+    SCRNSAVE.DAT (per-screensaver settings), BOOTLOG.TXT (last boot time)
     Drivers\  (mouse.drv, display.drv, sound.drv, comm.drv)
     Temp\     (~tmp0001.tmp, ~tmp0002.tmp, ~tmp0087.tmp)
   Downloads\
@@ -355,7 +363,7 @@ Icons animate in one-by-one after boot in randomized order, with occasional curs
 NS Doors 97 is intentionally hackable. Editing files in the fake OS should have real effects:
 
 - **Score files** — `SCORES.DAT` files are plain JSON or numeric text. Open one in Notebook, edit it, save — the game reads the changed value on next load. This is intentional.
-- **Config files** — `win.ini` and `system.ini` exist in `C:\System\`. Settings in them should progressively become wired to real OS behavior (desktop color, screensaver, etc.). Currently they are decorative; future agents should wire them up.
+- **Config files** — `win.ini` and `system.ini` exist in `C:\System\`. `system.ini`'s `[Desktop]` and `[Screen]` sections drive the desktop background and screensaver; other settings should progressively become wired to real OS behavior too.
 - **Desktop** — users can create shortcuts and files; system nodes are protected. User-created shortcuts added by Notebook or Sound Recorder appear automatically.
 - **App assets (future)** — sprite and image files in the FS will override bundled `/public/` assets when non-empty (path-based detection). A user could draw a new HELL enemy sprite in NS Art, save it at the matching path, and the game uses it.
 
