@@ -31,8 +31,6 @@ export function getDesktopBackground(settings: DesktopSettings): string {
   return "#000000"; // wallpaper — backgroundImage applied separately
 }
 
-const LS_KEY = "ns-desktop-settings";
-
 function parseDesktopFromIni(content: string): DesktopSettings {
   const ini = parseIni(content);
   const d = ini["Desktop"] ?? {};
@@ -55,26 +53,15 @@ function settingsToIniKvs(settings: DesktopSettings): Record<string, string> {
 }
 
 export function loadDesktopSettings(): DesktopSettings {
-  // If system.ini has been explicitly modified by the user, it is authoritative.
+  // Once system.ini has been edited (by the Display app or by hand), it is
+  // authoritative. Until then the seeded values match the defaults.
+  // Settings from older sessions are imported into system.ini once, by
+  // filesystem/legacyShellSettings.ts.
   const sysIni = fsStore.getFile(SYSTEM_INI_ID);
   if (sysIni && sysIni.modifiedAt > sysIni.createdAt) {
     return parseDesktopFromIni(sysIni.content);
   }
-  // Fall back to localStorage (legacy / pre-system.ini sessions)
-  try {
-    const raw = localStorage.getItem(LS_KEY);
-    if (!raw) return { ...DEFAULT_DESKTOP_SETTINGS };
-    const p = JSON.parse(raw) as Partial<DesktopSettings>;
-    return {
-      bgType:             p.bgType             ?? DEFAULT_DESKTOP_SETTINGS.bgType,
-      solidColor:         p.solidColor         ?? DEFAULT_DESKTOP_SETTINGS.solidColor,
-      wallpaperPreset:    p.wallpaperPreset     ?? null,
-      wallpaperCustomUrl: p.wallpaperCustomUrl  ?? null,
-      wallpaperFit:       p.wallpaperFit        ?? DEFAULT_DESKTOP_SETTINGS.wallpaperFit,
-    };
-  } catch {
-    return { ...DEFAULT_DESKTOP_SETTINGS };
-  }
+  return { ...DEFAULT_DESKTOP_SETTINGS };
 }
 
 export function saveDesktopSettings(settings: DesktopSettings): void {
@@ -84,9 +71,4 @@ export function saveDesktopSettings(settings: DesktopSettings): void {
     const updated = updateIniSection(sysIni.content, "Desktop", settingsToIniKvs(settings));
     fsStore.writeFile(SYSTEM_INI_ID, updated);
   }
-  // Also keep localStorage for any code that hasn't migrated yet
-  try {
-    const toSave: DesktopSettings = { ...settings, wallpaperCustomUrl: null };
-    localStorage.setItem(LS_KEY, JSON.stringify(toSave));
-  } catch {}
 }

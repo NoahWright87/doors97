@@ -1,5 +1,5 @@
 import { fsStore } from "./filesystem/FileSystemStore";
-import { SYSTEM_INI_ID } from "./filesystem/types";
+import { SYSTEM_INI_ID, SCREENSAVER_SETTINGS_ID } from "./filesystem/types";
 import { parseIni, updateIniSection } from "./filesystem/ini";
 
 export type ScreensaverId =
@@ -73,8 +73,6 @@ export interface FullScreensaverConfig {
   settings: AllScreensaverSettings;
 }
 
-const LS_KEY = "ns-screensaver-config";
-
 const VALID_SS_IDS = new Set<ScreensaverId>([
   "starfield", "fireworks", "bouncing-shapes",
   "scrolling-text", "bouncing-polygons", "raining-emojis",
@@ -93,56 +91,37 @@ function parseScreensaverFromIni(content: string): Pick<FullScreensaverConfig, "
   };
 }
 
-export function loadScreensaverConfig(): FullScreensaverConfig {
-  const dflt: FullScreensaverConfig = {
-    screensaver: null,
-    waitMinutes: 1,
-    settings: { ...DEFAULT_SETTINGS },
+/** Per-screensaver settings (speed, count, etc.) from C:\System\SCRNSAVE.DAT. */
+function loadPerScreensaverSettings(): AllScreensaverSettings {
+  let p: Partial<Record<ScreensaverId, object>> = {};
+  try {
+    const raw = fsStore.getFile(SCREENSAVER_SETTINGS_ID)?.content;
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    if (parsed && typeof parsed === "object") p = parsed as Partial<Record<ScreensaverId, object>>;
+  } catch {
+    // Unreadable file (e.g. hand-edited into invalid JSON): use defaults
+  }
+  return {
+    starfield: { ...DEFAULT_SETTINGS.starfield, ...(p.starfield ?? {}) },
+    fireworks: { ...DEFAULT_SETTINGS.fireworks, ...(p.fireworks ?? {}) },
+    "bouncing-shapes": { ...DEFAULT_SETTINGS["bouncing-shapes"], ...(p["bouncing-shapes"] ?? {}) },
+    "scrolling-text": { ...DEFAULT_SETTINGS["scrolling-text"], ...(p["scrolling-text"] ?? {}) },
+    "bouncing-polygons": { ...DEFAULT_SETTINGS["bouncing-polygons"], ...(p["bouncing-polygons"] ?? {}) },
+    "raining-emojis": { ...DEFAULT_SETTINGS["raining-emojis"], ...(p["raining-emojis"] ?? {}) },
   };
-  // If system.ini has been explicitly modified, use it for screensaver selection/timeout
+}
+
+export function loadScreensaverConfig(): FullScreensaverConfig {
+  const settings = loadPerScreensaverSettings();
+  // Once system.ini has been edited, it is authoritative for the screensaver
+  // selection and timeout. Settings from older sessions are imported into the
+  // filesystem once, by filesystem/legacyShellSettings.ts.
   const sysIni = fsStore.getFile(SYSTEM_INI_ID);
   if (sysIni && sysIni.modifiedAt > sysIni.createdAt) {
     const { screensaver, waitMinutes } = parseScreensaverFromIni(sysIni.content);
-    // Per-screensaver settings (speed, count, etc.) remain in localStorage
-    try {
-      const raw = localStorage.getItem(LS_KEY);
-      const p = raw ? JSON.parse(raw) as Partial<FullScreensaverConfig & { settings: Partial<AllScreensaverSettings> }> : {};
-      return {
-        screensaver,
-        waitMinutes,
-        settings: {
-          starfield: { ...DEFAULT_SETTINGS.starfield, ...(p.settings?.starfield ?? {}) },
-          fireworks: { ...DEFAULT_SETTINGS.fireworks, ...(p.settings?.fireworks ?? {}) },
-          "bouncing-shapes": { ...DEFAULT_SETTINGS["bouncing-shapes"], ...(p.settings?.["bouncing-shapes"] ?? {}) },
-          "scrolling-text": { ...DEFAULT_SETTINGS["scrolling-text"], ...(p.settings?.["scrolling-text"] ?? {}) },
-          "bouncing-polygons": { ...DEFAULT_SETTINGS["bouncing-polygons"], ...(p.settings?.["bouncing-polygons"] ?? {}) },
-          "raining-emojis": { ...DEFAULT_SETTINGS["raining-emojis"], ...(p.settings?.["raining-emojis"] ?? {}) },
-        },
-      };
-    } catch {
-      return { ...dflt, screensaver, waitMinutes };
-    }
+    return { screensaver, waitMinutes, settings };
   }
-  // Fall back to localStorage
-  try {
-    const raw = localStorage.getItem(LS_KEY);
-    if (!raw) return dflt;
-    const p = JSON.parse(raw) as Partial<FullScreensaverConfig & { settings: Partial<AllScreensaverSettings> }>;
-    return {
-      screensaver: p.screensaver ?? null,
-      waitMinutes: p.waitMinutes ?? 1,
-      settings: {
-        starfield: { ...DEFAULT_SETTINGS.starfield, ...(p.settings?.starfield ?? {}) },
-        fireworks: { ...DEFAULT_SETTINGS.fireworks, ...(p.settings?.fireworks ?? {}) },
-        "bouncing-shapes": { ...DEFAULT_SETTINGS["bouncing-shapes"], ...(p.settings?.["bouncing-shapes"] ?? {}) },
-        "scrolling-text": { ...DEFAULT_SETTINGS["scrolling-text"], ...(p.settings?.["scrolling-text"] ?? {}) },
-        "bouncing-polygons": { ...DEFAULT_SETTINGS["bouncing-polygons"], ...(p.settings?.["bouncing-polygons"] ?? {}) },
-        "raining-emojis": { ...DEFAULT_SETTINGS["raining-emojis"], ...(p.settings?.["raining-emojis"] ?? {}) },
-      },
-    };
-  } catch {
-    return dflt;
-  }
+  return { screensaver: null, waitMinutes: 1, settings };
 }
 
 export function saveScreensaverConfig(config: FullScreensaverConfig): void {
@@ -158,8 +137,6 @@ export function saveScreensaverConfig(config: FullScreensaverConfig): void {
     const updated = updateIniSection(sysIni.content, "Screen", kvs);
     fsStore.writeFile(SYSTEM_INI_ID, updated);
   }
-  // Also keep localStorage (holds per-screensaver settings)
-  try {
-    localStorage.setItem(LS_KEY, JSON.stringify(config));
-  } catch {}
+  // Per-screensaver settings live in SCRNSAVE.DAT (hackable JSON)
+  fsStore.writeFile(SCREENSAVER_SETTINGS_ID, JSON.stringify(config.settings, null, 2));
 }
