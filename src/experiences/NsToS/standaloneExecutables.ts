@@ -32,6 +32,8 @@ export interface StandaloneExecutable {
   loadingLines: string[];
   /** Pause before navigating, so the loading lines can be read. */
   launchDelayMs: number;
+  /** What to type at the prompt to run it, shown when someone double-clicks it in Doors. */
+  howToRun: string[];
 }
 
 export const STANDALONE_EXECUTABLES: readonly StandaloneExecutable[] = [
@@ -43,6 +45,7 @@ export const STANDALONE_EXECUTABLES: readonly StandaloneExecutable[] = [
     notFoundHint: "HINT: Navigate to the EGO folder first. Try: cd EGO",
     loadingLines: ["", "HELL v0.3 — EGO SOFTWARE INC.", "Loading...", ""],
     launchDelayMs: 900,
+    howToRun: ["cd EGO", "HELL.EXE"],
   },
   {
     command: "SHMUP.EXE",
@@ -51,6 +54,7 @@ export const STANDALONE_EXECUTABLES: readonly StandaloneExecutable[] = [
     requiresFileInCwd: false,
     loadingLines: ["", "NOAHSOFT presents: SHMUP", "Loading... (placeholder build)", ""],
     launchDelayMs: 800,
+    howToRun: ["SHMUP.EXE"],
   },
 ];
 
@@ -64,4 +68,14 @@ export function findStandaloneExecutable(cmd: string): StandaloneExecutable | un
 export function findStandaloneByBareName(cmd: string): StandaloneExecutable | undefined {
   const upper = cmd.toUpperCase();
   return STANDALONE_EXECUTABLES.find((exe) => exe.bareName === upper);
+}
+
+/**
+ * The "Cannot Run Program" text Doors shows when a `tos-only` file is
+ * double-clicked, from My Doors or from the desktop. One message for both.
+ */
+export function tosOnlyDialogText(fileName: string): string {
+  const exe = findStandaloneExecutable(fileName);
+  const steps = (exe?.howToRun ?? [fileName]).map((line) => `  ${line}`).join("\n");
+  return `${fileName} must be launched from NS-TOS.\n\nOpen NS-TOS and type:\n${steps}\n\nDouble-clicking does not work.`;
 }

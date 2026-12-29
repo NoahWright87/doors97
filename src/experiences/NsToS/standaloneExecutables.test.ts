@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  STANDALONE_EXECUTABLES, findStandaloneExecutable, findStandaloneByBareName,
+  STANDALONE_EXECUTABLES, findStandaloneExecutable, findStandaloneByBareName, tosOnlyDialogText,
 } from "./standaloneExecutables";
 import { FileSystemStore } from "../NsDoors97/filesystem/FileSystemStore";
 import type { StorageAdapter } from "../NsDoors97/filesystem/StorageAdapter";
@@ -59,6 +59,18 @@ describe("NS-TOS standalone executables", () => {
     });
     expect(findStandaloneByBareName("hell")?.command).toBe("HELL.EXE");
     expect(findStandaloneExecutable("DOORS")).toBe(undefined);
+  });
+
+  it("gives every tos-only double-click the same dialog, naming the file that was opened", () => {
+    expect(tosOnlyDialogText("SHMUP.EXE")).toBe(
+      "SHMUP.EXE must be launched from NS-TOS.\n\nOpen NS-TOS and type:\n  SHMUP.EXE\n\nDouble-clicking does not work.",
+    );
+    expect(tosOnlyDialogText("HELL.EXE").includes("  cd EGO\n  HELL.EXE")).toBe(true);
+    for (const file of ["src/experiences/NsDoors97/FilesApp.tsx", "src/experiences/NsDoors97/NsDoors97.tsx"]) {
+      const src = read(file);
+      expect(src.includes("tosOnlyDialogText(file.name)") ? "ok" : `${file} builds its own tos-only text`).toBe("ok");
+      expect(src.includes("HELL.EXE must be launched") ? `${file} hard-codes HELL.EXE` : "ok").toBe("ok");
+    }
   });
 
   it("points every route target at a route in App.tsx", () => {

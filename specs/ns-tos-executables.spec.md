@@ -14,7 +14,7 @@ Standalone executables are a different kind of thing from **Doors GUI apps** (ga
 | `SHMUP.EXE` | SHMUP, the separately built Phaser game in `games/shmup/` | Full page load of `/shmup/` after ~0.8 s of loading text | Any folder | Browser Back |
 
 - Commands are case-insensitive. Typing the name without `.EXE` (`HELL`, `SHMUP`) answers "Bad command or file name" and "Did you mean: HELL.EXE".
-- The seeded filesystem holds a file for each command with `appId: "tos-only"`. Double-clicking one in My Doors shows a "Cannot Run Program" dialog naming that file and telling the user to type its name in NS-TOS.
+- The seeded filesystem holds a file for each command with `appId: "tos-only"`. Double-clicking one, in My Doors or on the desktop, shows the same "Cannot Run Program" dialog (`tosOnlyDialogText`): it names that file and lists what to type in NS-TOS (`cd EGO` then `HELL.EXE`, or `SHMUP.EXE`).
 - The **Shmup Editor** (`/shmup-editor`) is a Doors GUI app and is in scope for the GUI contract. Its ▶ playtest buttons cross into the SHMUP bundle by full page load, the same boundary `SHMUP.EXE` crosses (`playtestLaunch.ts`).
 
 ## The descriptor
@@ -25,6 +25,7 @@ The executables are listed in one typed, React-free table, `src/experiences/NsTo
 - `target` — `{ kind: "route", path }` for a route in the main app, or `{ kind: "document", url }` for a separately built bundle.
 - `requiresFileInCwd` and `notFoundHint` — whether the current folder must hold a file named `command`.
 - `loadingLines` and `launchDelayMs` — the text NS-TOS prints before handing over the page.
+- `howToRun` — what to type at the prompt, shown in the Doors double-click dialog.
 
 NS-TOS checks this table before its built-in commands. The table deliberately carries nothing from the GUI contract (no menus, sizing, window lifecycle). To add a standalone executable: add an entry, add its route or build output, and seed a `tos-only` file for it.
 
