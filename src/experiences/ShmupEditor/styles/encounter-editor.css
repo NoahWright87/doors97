@@ -1,0 +1,752 @@
+/* ── Enemy editor (E2 #192) ───────────────────────────────────────────
+   Free-form node-graph canvas: nodes are absolutely-positioned circular
+   buttons, edges are SVG lines underneath. Tap-driven (no drag-to-connect,
+   see specs/shmup-editor.md) -- tapping a node/edge reveals small on-canvas
+   quick-action buttons plus a below-canvas settings panel. */
+
+.shmup-enemy-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: 720px;
+}
+
+/* Fixed-size viewport (pan/zoom navigator, EncounterEditor.tsx) — replaces
+   the old native-`overflow: auto` scrolling container. Native scroll used
+   to fight dragging directly: the stage's own size was derived from
+   content including whatever was mid-drag, so a drag near an edge could
+   grow/shrink the stage and shift the whole coordinate frame under the
+   pointer. Panning/zooming is now a `transform` on `.shmup-enemy-canvas-stage`,
+   fully decoupled from unit/handle dragging — this viewport just clips
+   whatever's currently visible. `touch-action: none` hands pinch/pan
+   entirely to the custom pointer handlers instead of the browser's native
+   page-zoom/scroll gestures. */
+.shmup-enemy-canvas-viewport {
+  position: relative;
+  overflow: hidden;
+  background: #180800;
+  border: 2px solid;
+  border-color: #808080 #ffffff #ffffff #808080;
+  /* Was a flat 50vh, which on a phone left the panel below it a 175px slot to
+     render panels up to ~470px tall. Now the map takes a smaller default share
+     and the panel keeps the rest; `--panel` (the ▲ button) shrinks the map
+     further to a reference strip when you're working the dials. */
+  height: 32vh;
+  min-height: 150px;
+  touch-action: none;
+}
+.shmup-enc-fill--panel .shmup-enemy-canvas-viewport {
+  height: 15vh;
+  min-height: 92px;
+}
+/* Embiggen mode (EncounterEditor.tsx) fills its fixed-positioned wrapper instead of the fixed 50vh. */
+.shmup-enc-viewport-pin--embiggen .shmup-enemy-canvas-viewport {
+  height: 100%;
+  min-height: 0;
+}
+
+.shmup-enemy-canvas-stage {
+  position: relative;
+  min-height: 200px;
+  touch-action: none;
+}
+
+/* Content belonging to the reference frame you aren't currently authoring
+   (airFrame.ts's Ground/Air toggle). Deliberately faded rather than hidden:
+   an air path only makes sense next to the terrain it's flying over, and a
+   turret's timing only makes sense next to the strafing run it's shooting
+   at. `--inert` additionally takes it out of hit-testing, so a stray tap
+   can't grab a node in a frame whose coordinates you aren't editing. */
+.shmup-enc-offlayer {
+  opacity: 0.3;
+}
+.shmup-enc-offlayer--inert {
+  pointer-events: none;
+}
+
+.shmup-enemy-canvas-svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.shmup-enemy-canvas-svg line {
+  pointer-events: stroke;
+}
+
+.shmup-canvas-zoom-btns {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 3;
+}
+.shmup-canvas-zoom-btn {
+  width: 26px;
+  height: 26px;
+  font-family: "Press Start 2P", monospace;
+  font-size: 12px;
+  background: #c0c0c0;
+  border: 2px solid;
+  border-color: #ffffff #808080 #808080 #ffffff;
+  cursor: pointer;
+  padding: 0;
+}
+.shmup-canvas-zoom-btn:active {
+  border-color: #808080 #ffffff #ffffff #808080;
+}
+.shmup-canvas-zoom-btn:disabled {
+  color: #808080;
+  cursor: default;
+}
+
+/* Minimap (EncounterMinimap.tsx) — click/drag to pan, same corner-overlay convention as the zoom buttons. */
+.shmup-minimap {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  border: 2px solid;
+  border-color: #808080 #ffffff #ffffff #808080;
+  cursor: pointer;
+  touch-action: none;
+  z-index: 3;
+  image-rendering: pixelated;
+}
+
+.shmup-enemy-node-wrap {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+}
+
+/* Bezier handle drag target (EncounterEditor.tsx) — a real HTML button
+   (not an SVG shape) positioned directly on the canvas stage, same
+   coordinate space as .shmup-enemy-node-wrap. Smaller than the 28px
+   move/add/delete node controls, but still a real touch target — an
+   earlier SVG-circle version was both too small (~12px) and unreliable
+   to hit on mobile. */
+.shmup-handle-btn {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #66ffee;
+  border: 2px solid #0a3330;
+  padding: 0;
+  cursor: grab;
+  touch-action: none;
+  /* Held at a constant *screen* size regardless of canvas zoom -- see
+     `--enc-counter-scale` on .shmup-enemy-canvas-stage. The element's box is
+     already centred on its stage coordinate (left/top are pre-offset by
+     HANDLE_RADIUS), so a centre-origin scale grows it in place without
+     moving the point it represents. */
+  transform: scale(var(--enc-counter-scale, 1));
+  transform-origin: 50% 50%;
+  /* Above the unit sprites, which are later in DOM order and would otherwise
+     bury a handle that shares their position -- the ring's centre handle
+     defaults to exactly the instance's own position, so it was completely
+     unreachable under the node it belongs to. */
+  z-index: 4;
+}
+
+.shmup-enemy-node {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background-color: #cc4400;
+  background-size: cover;
+  background-position: center;
+  border: 3px solid #ffcc88;
+  color: #fff;
+  font-size: 18px;
+  cursor: pointer;
+}
+/* The selected node counter-scales (capped) against the canvas zoom so the unit
+   you're editing stays visible. Without it, a 56px sprite is under 10px on
+   screen at a phone's fit-to-view zoom — smaller than any one button in the
+   control cluster now drawn around it, which read as "my controls are floating
+   in empty space". Centre-origin, so it grows in place. */
+.shmup-enemy-node--selected {
+  border-color: #ff6b00;
+  box-shadow: 0 0 0 2px #ff6b00;
+  transform: scale(min(var(--enc-counter-scale, 1), 3));
+  transform-origin: 50% 50%;
+}
+/* Action.visible === false — Disappear/teleport-out/pop-down steps read as ghosted rather than fully solid. */
+.shmup-enemy-node--hidden {
+  opacity: 0.45;
+  border-style: dashed;
+}
+
+.shmup-enemy-node__badges {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 2px;
+  font-size: 11px;
+  background: rgba(0, 0, 0, 0.6);
+  padding: 0 3px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Screen-space anchor for a selected step's control cluster. Positioned in
+   viewport pixels (EncounterEditor.tsx's `selectedNodeHud`) as a sibling of the
+   zoomed stage, so the buttons below get real pixel sizes at any zoom. The
+   translate centres the cluster on the node it belongs to. */
+.shmup-enc-node-hud {
+  position: absolute;
+  width: 0;
+  height: 0;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+}
+
+/* The ✥/+/🔫+/✕/⚖️ cluster around a selected node. Lives in the unscaled HUD
+   above, so both the button size and this ring's spread are plain screen px and
+   can be chosen independently -- an earlier attempt counter-scaled the cluster
+   in place inside the stage, but one uniform scale inflates the spread along
+   with the buttons, which shoved the outer controls past the canvas clip edge. */
+.shmup-enemy-node__controls {
+  position: absolute;
+  left: -38px;
+  top: -38px;
+  width: 76px;
+  height: 76px;
+  pointer-events: none;
+}
+.shmup-enemy-node__btn {
+  position: absolute;
+  pointer-events: auto;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  border: 2px solid #ffcc88;
+  font-size: 14px;
+  cursor: pointer;
+}
+.shmup-enemy-node__btn--move {
+  top: 0;
+  left: 0;
+  cursor: grab;
+  touch-action: none;
+}
+.shmup-enemy-node__btn--add {
+  top: 0;
+  right: 0;
+  background: rgba(34, 136, 51, 0.75);
+}
+.shmup-enemy-node__btn--delete {
+  bottom: 0;
+  right: 0;
+  background: rgba(153, 0, 0, 0.75);
+}
+/* Two buttons have since left this cluster. The ⚖️ scaling shortcut went
+   because Scaling is a permanent tab whenever an instance is selected, so a
+   second tiny door onto the same panel earned nothing while crowding the ✥ it
+   shared an edge with. The 🔫+ went because Parts now own visible timeline
+   lanes of their own — scheduling a turret never had anything to do with
+   where the hull happens to have a waypoint. Three corners, nothing in
+   between. */
+
+.shmup-enemy-node__label {
+  position: absolute;
+  top: -16px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 6px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.6);
+  padding: 1px 3px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Live scrub/play preview marker (movementPreview.ts) — smaller and a
+   different color than an authored waypoint node so it reads as "where the
+   unit actually is right now," not another step to tap. */
+.shmup-enemy-preview-dot {
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background-color: #22bbaa;
+  background-size: cover;
+  background-position: center;
+  border: 3px solid #66ffee;
+  box-shadow: 0 0 8px #22bbaa;
+  pointer-events: none;
+}
+
+/* E4 low-fi hitbox/boundary preview mode (hitboxPreview.ts,
+   specs/shmup-editor.todo.md) — real-scale reference geometry shown
+   instead of the (deliberately oversized, touch-friendly) authoring
+   icons above, so bullet density/hitbox overlap reads honestly. All
+   pointer-events: none — this is a read-only overlay, never a drag
+   target. */
+.shmup-hitbox-tile-bounds {
+  position: absolute;
+  border: 4px solid #ffdd33;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.shmup-hitbox-camera-bounds {
+  position: absolute;
+  border: 2px dotted #ffffff;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+/* In air mode this box stops being an incidental preview overlay and becomes
+   the frame you're authoring in — every air position is "where on screen,
+   and when" — so it reads as a real, solid edge with the terrain visibly
+   passing behind it. */
+.shmup-hitbox-camera-bounds--locked {
+  border-style: solid;
+  border-color: #66ffee;
+  box-shadow: inset 0 0 24px rgba(102, 255, 238, 0.12);
+}
+.shmup-hitbox-player {
+  position: absolute;
+  border-radius: 50%;
+  background-color: rgba(34, 221, 68, 0.35);
+  border: 2px solid #22dd44;
+  pointer-events: none;
+}
+.shmup-hitbox-enemy {
+  position: absolute;
+  background-color: rgba(255, 51, 51, 0.25);
+  border: 2px solid #ff3333;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+/* Ground vs. air read as different outlines (airFrame.ts). At real hitbox
+   scale both are just small rectangles, and the two behave completely
+   differently once the level scrolls — one rides the terrain off the bottom,
+   the other pins to the screen — so a crowded preview needs to say which is
+   which. Red stays with ground so the common case looks unchanged. */
+.shmup-hitbox-enemy--air {
+  background-color: rgba(255, 153, 0, 0.25);
+  border-color: #ff9900;
+}
+.shmup-hitbox-bullet {
+  position: absolute;
+  border-radius: 50%;
+  background-color: #ff3333;
+  pointer-events: none;
+}
+
+/* Part-Action placement marker — an independent event on that Part's own
+   track, not a movement waypoint, so it's deliberately smaller/differently
+   colored than .shmup-enemy-node (same "reads as secondary" reasoning as
+   the preview dot above) and anchored wherever the unit's bezier path puts
+   the Part at the placement's own time (EncounterEditor.tsx's
+   partActionAnchorWorld) — which is what makes it useful for timing. */
+.shmup-part-marker-wrap {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+}
+/* The selected Part marker's +/✕ pair. Still inside the zoomed stage (unlike a
+   step's four-corner cluster, two buttons have no ring spread to inflate), so it
+   counter-scales in place to hold a real touch size at low zoom. */
+.shmup-part-marker__controls {
+  position: absolute;
+  inset: -14px;
+  pointer-events: none;
+  transform: scale(var(--enc-counter-scale, 1));
+  transform-origin: 50% 50%;
+}
+.shmup-part-marker {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background-color: rgba(153, 0, 0, 0.85);
+  background-size: cover;
+  background-position: center;
+  border: 2px solid #ff8844;
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}
+.shmup-part-marker--selected {
+  border-color: #ff6b00;
+  box-shadow: 0 0 0 2px #ff6b00;
+}
+
+/* ── Scaling handles + ghost slots (UnitScalingPanel.tsx, E3 #193) ────
+   A scaling positioning shape's draggable handles reuse .shmup-handle-btn's
+   button-not-SVG pattern (same mobile-hit-testing reasoning as bezier
+   handles) with a distinct purple/orange color so they read as a different
+   kind of handle from the teal bezier ones. Ghost slots preview where
+   duplicates would land at the panel's current preview-budget count — dim
+   and non-interactive, same "reference geometry" language as a region box
+   or tile frame. */
+.shmup-handle-btn--scaling {
+  background: #ffbb33;
+  border-color: #7b3dbe;
+}
+/* Where each duplicate would land at the current preview Difficulty. Sized in
+   stage units, so it shrank with the zoom just like the buttons did -- 10px
+   became a 1.75px speck at a phone's fit-to-view zoom, which is why the shape
+   you were editing was effectively invisible. Counter-scaled to hold its
+   authored screen size; centre-origin so it stays centred on its slot. */
+.shmup-scaling-ghost-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: rgba(255, 187, 51, 0.55);
+  border: 1px solid #7b3dbe;
+  pointer-events: none;
+  transform: scale(var(--enc-counter-scale, 1));
+  transform-origin: 50% 50%;
+}
+
+/* ── Encounter editor's tile reference frame ──────────────────────────
+   A read-only silhouette of the tile's real footprint/edges, so an
+   enemy's entrance/exit can be placed meaningfully against where the
+   tile actually connects to its neighbors (specs/shmup-editor.md). */
+.shmup-encounter-frame {
+  position: relative;
+  border: 2px dashed #7b3dbe;
+  background-color: rgba(123, 61, 190, 0.12);
+  background-size: cover;
+  background-position: center;
+  box-sizing: border-box;
+}
+.shmup-encounter-frame__edge {
+  position: absolute;
+  display: flex;
+  font-size: 6px;
+  color: #ffcc88;
+  text-shadow: 1px 1px 0 #000;
+  gap: 4px;
+  pointer-events: none;
+}
+.shmup-encounter-frame__edge--north {
+  top: -12px;
+  left: 0;
+  right: 0;
+  justify-content: space-around;
+}
+.shmup-encounter-frame__edge--south {
+  bottom: -12px;
+  left: 0;
+  right: 0;
+  justify-content: space-around;
+}
+.shmup-encounter-frame__edge--east {
+  right: -4px;
+  top: 50%;
+  transform: translate(100%, -50%);
+}
+.shmup-encounter-frame__edge--west {
+  left: -4px;
+  top: 50%;
+  transform: translate(-100%, -50%);
+}
+
+.shmup-enemy-picker-thumb {
+  width: 56px;
+  height: 56px;
+  background-color: #fff;
+  background-size: cover;
+  background-position: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 6px;
+  color: #444;
+  text-align: center;
+}
+
+.shmup-panel {
+  background: #c0c0c0;
+  border: 2px solid;
+  border-color: #ffffff #808080 #808080 #ffffff;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.shmup-panel--confirm {
+  border-color: #aa2222;
+}
+
+.shmup-bullet-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 8px;
+  background: rgba(0, 0, 0, 0.06);
+}
+
+/* ── Encounter timeline scrubber (EncounterTimeline.tsx) ──────────────
+   One shared ruler for the whole encounter, one track per Unit instance.
+   Step markers are diamonds positioned by `time`; a drag handle appears
+   only when a step is selected, mirroring the canvas's own move-handle
+   pattern. Dragging/tapping the ruler background scrubs the playhead. */
+
+.shmup-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shmup-timeline__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Ground/Air frame toggle (airFrame.ts). Pushed to the far end of the
+   toolbar so it reads as a view-wide mode rather than another transport
+   control sitting next to Play. */
+.shmup-timeline__layer-toggle {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.shmup-timeline__readout {
+  font-size: 10px;
+  color: #ffcc88;
+}
+
+.shmup-timeline__scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: #180800;
+  border: 2px solid;
+  border-color: #808080 #ffffff #ffffff #808080;
+}
+
+.shmup-timeline__stage {
+  position: relative;
+  padding: 20px 10px 12px;
+  touch-action: none;
+}
+
+.shmup-timeline__ruler {
+  position: relative;
+  height: 16px;
+}
+
+.shmup-timeline__tick {
+  position: absolute;
+  top: 0;
+  height: 16px;
+  border-left: 1px solid #444;
+  padding-left: 3px;
+  font-size: 8px;
+  color: #999;
+  white-space: nowrap;
+}
+
+.shmup-timeline__track {
+  position: relative;
+  padding-top: 6px;
+}
+
+.shmup-timeline__track-label {
+  font-size: 8px;
+  color: #ffcc88;
+  margin-bottom: 2px;
+  white-space: nowrap;
+}
+
+.shmup-timeline__lane {
+  position: relative;
+  height: 28px;
+}
+
+.shmup-timeline__lane-svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.shmup-timeline__step-wrap {
+  position: absolute;
+  top: 4px;
+  transform: translateX(-50%);
+}
+
+.shmup-timeline__step {
+  width: 18px;
+  height: 18px;
+  transform: rotate(45deg);
+  background-color: #cc4400;
+  border: 2px solid #ffcc88;
+  cursor: pointer;
+  padding: 0;
+}
+.shmup-timeline__step--selected {
+  border-color: #ff6b00;
+  box-shadow: 0 0 0 2px #ff6b00;
+}
+.shmup-timeline__step--hidden {
+  opacity: 0.45;
+  border-style: dashed;
+}
+
+/* A darker variant of whatever category color applies (design-handoff v3
+   §8.2) — marks the Action that actually flips invincibility, distinct
+   from --hidden above (which marks every step for as long as invincible
+   stays true, regardless of which Action set it). */
+.shmup-timeline__marker--sets-invincible {
+  filter: brightness(0.6);
+}
+
+/* Preview of where a scaled duplicate's own copy of this step/attack lands
+   once spawnDelayMs staggers it in (shmup-editor.todo.md's "spawn delay
+   ... not drawn on the timeline UI yet") — not a distinct authored object,
+   so no pointer cursor and no click handling, just a faded echo of the
+   base marker's own category color. */
+.shmup-timeline__marker--ghost {
+  opacity: 0.35;
+  cursor: default;
+  pointer-events: none;
+}
+
+.shmup-timeline__step-handle {
+  position: absolute;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 26px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  border: 2px solid #ffcc88;
+  font-size: 10px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+/* One lane per Part, below the Unit's own movement lane — independent
+   per-part tracks so a multi-turret Unit's schedules are visually separate
+   rows, not merged markers on one lane. Shown only while the owning Unit is
+   selected (EncounterTimeline.tsx's `expanded`). */
+.shmup-timeline__lane--part {
+  position: relative;
+  height: 20px;
+  margin-top: 2px;
+  padding-left: 3px;
+}
+/* The folded form: every Part's placements merged onto one hairline row, so
+   an unselected battleship still shows that it fires and roughly when. */
+.shmup-timeline__lane--part-summary {
+  position: relative;
+  height: 3px;
+  margin-top: 3px;
+  opacity: 0.5;
+  pointer-events: none;
+}
+.shmup-timeline__track-sublabel {
+  position: absolute;
+  left: 3px;
+  top: 0;
+  font-size: 6px;
+  color: #ff8844;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* Wrapper so a selected Part dot can hang its + button beneath itself,
+   exactly the way a selected step hangs its retime handle. */
+.shmup-timeline__part-wrap {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+}
+.shmup-timeline__part-marker {
+  position: absolute;
+  top: 8px;
+  width: 12px;
+  height: 12px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: rgba(153, 0, 0, 0.85);
+  border: 2px solid #ff8844;
+  cursor: pointer;
+  padding: 0;
+}
+.shmup-timeline__part-marker--selected {
+  border-color: #ff6b00;
+  box-shadow: 0 0 0 2px #ff6b00;
+}
+/* + on a Part lane. Two placements: under a selected dot (append another),
+   or parked at the playhead on a lane whose placements were all deleted —
+   without that second case an emptied Part would have no way back. */
+.shmup-timeline__part-add,
+.shmup-timeline__lane-add {
+  position: absolute;
+  width: 18px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.65);
+  color: #ffcc88;
+  border: 2px solid #ffcc88;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+.shmup-timeline__part-add {
+  top: 2px;
+  left: 12px;
+}
+.shmup-timeline__lane-add {
+  top: 2px;
+  transform: translateX(-50%);
+  opacity: 0.75;
+}
+
+/* A track belonging to the frame you aren't authoring (airFrame.ts):
+   collapsed to bare timing hairlines, no label and no sub-lanes. Present
+   only so your own events can be lined up against it — anything more
+   competes with the track you're actually editing. */
+.shmup-timeline__track--compact {
+  padding-top: 2px;
+}
+.shmup-timeline__lane--compact {
+  height: 3px;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.shmup-timeline__hairline {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 3px;
+  transform: translateX(-50%);
+  background: #ffcc88;
+}
+.shmup-timeline__hairline--part {
+  background: #ff8844;
+}
+
+.shmup-timeline__playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #ff3333;
+  pointer-events: none;
+}
