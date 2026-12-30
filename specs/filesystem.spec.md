@@ -121,7 +121,7 @@ The `FileSystemStore` constructor accepts any `StorageAdapter`. Swapping to Inde
 
 ### Legacy import
 
-`filesystem/legacyShellSettings.ts` is the one place that still knows the browser-storage keys older sessions used for OS shell settings (`ns-desktop-settings`, `ns-screensaver-config`, `ns_doors_last_boot`). After every `load()` (and `migrate()`), if any of those keys exist, it copies them into `system.ini`, `SCRNSAVE.DAT` and `BOOTLOG.TXT` through the adapter, then removes them, so the import runs once. Desktop and screensaver-selection keys are only imported into an unedited `system.ini`, because an edited one was already authoritative.
+`filesystem/legacyShellSettings.ts` is the one place that still knows the browser-storage keys older sessions used for OS shell settings (`ns-desktop-settings`, `ns-screensaver-config`, `ns_doors_last_boot`). After every `load()` (and `migrate()`), if any of those keys exist, it copies them into `system.ini`, `SCRNSAVE.DAT` and `BOOTLOG.TXT` through the adapter. The old keys are removed only after the store has read back the saved tree and confirmed it holds the import, so a full storage quota keeps them for the next load. Once removed, the import never runs again. Desktop and screensaver-selection keys are only imported into an unedited `system.ini`, because an edited one was already authoritative.
 
 ### Storage key
 
@@ -223,7 +223,7 @@ fsStore.writeFile(NS_ART_BACKUP_ID, json); // works anywhere; no re-render in ot
 
 ## Migration pattern
 
-`FileSystemStore.migrate()` runs automatically after every `load()`. It checks for stable-ID nodes that may not exist in old serialized data (because they were added to the seed after the user's first visit) and creates them if absent.
+`FileSystemStore.migrate()` runs automatically after every `load()`. A migration error is logged and the loaded tree is kept; only unparseable data triggers a re-seed. New nodes get one timestamp for `createdAt` and `modifiedAt`, so `modifiedAt > createdAt` reliably means a file was edited. It checks for stable-ID nodes that may not exist in old serialized data (because they were added to the seed after the user's first visit) and creates them if absent.
 
 When adding a new stable-ID node:
 1. Add it to `seed.ts` (for new users).

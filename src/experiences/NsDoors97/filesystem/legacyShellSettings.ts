@@ -4,8 +4,8 @@
 // This module lives in the filesystem backend directory on purpose: it is the
 // only shell code that still knows the legacy keys, and it reads them through
 // the StorageAdapter, never through browser storage directly. Each legacy key
-// is copied into its filesystem home and then removed, so running this again
-// is a no-op.
+// is copied into its filesystem home; FileSystemStore removes it once that
+// copy is saved, so running this again is a no-op.
 //
 //   ns-desktop-settings   -> [Desktop] in C:\System\system.ini
 //   ns-screensaver-config -> [Screen]  in C:\System\system.ini (selection + timeout)
@@ -58,7 +58,8 @@ function markModified(store: LegacyImportTarget, id: string): void {
   if (file && file.modifiedAt <= file.createdAt) file.modifiedAt = file.createdAt + 1;
 }
 
-export function importLegacyShellSettings(store: LegacyImportTarget, adapter: StorageAdapter): void {
+/** Copies legacy keys into the filesystem; returns the keys that are now safe to remove. */
+export function importLegacyShellSettings(store: LegacyImportTarget, adapter: StorageAdapter): string[] {
   const desktop = readJson(adapter, LEGACY_DESKTOP_KEY);
   const screensaver = readJson(adapter, LEGACY_SCREENSAVER_KEY);
   const lastBoot = adapter.getItem(LEGACY_BOOT_KEY);
@@ -113,13 +114,12 @@ export function importLegacyShellSettings(store: LegacyImportTarget, adapter: St
     store.writeFile(BOOTLOG_ID, `LastBoot=${parseInt(lastBoot, 10)}\n`);
   }
 
-  // Only drop each key once its filesystem home exists, so nothing is lost if
+  // Report which keys now have a filesystem home. The store removes them only
+  // after the imported tree is saved, so nothing is lost if the save fails or
   // a home is missing (e.g. a damaged tree that migrate() could not repair).
-  if (adapter.getItem(LEGACY_DESKTOP_KEY) !== null && sysIni) {
-    adapter.removeItem(LEGACY_DESKTOP_KEY);
-  }
-  if (adapter.getItem(LEGACY_SCREENSAVER_KEY) !== null && sysIni && ssFile) {
-    adapter.removeItem(LEGACY_SCREENSAVER_KEY);
-  }
-  if (lastBoot !== null && bootFile) adapter.removeItem(LEGACY_BOOT_KEY);
+  const imported: string[] = [];
+  if (adapter.getItem(LEGACY_DESKTOP_KEY) !== null && sysIni) imported.push(LEGACY_DESKTOP_KEY);
+  if (adapter.getItem(LEGACY_SCREENSAVER_KEY) !== null && sysIni && ssFile) imported.push(LEGACY_SCREENSAVER_KEY);
+  if (lastBoot !== null && bootFile) imported.push(LEGACY_BOOT_KEY);
+  return imported;
 }

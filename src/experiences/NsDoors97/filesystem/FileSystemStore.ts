@@ -118,13 +118,14 @@ export class FileSystemStore {
       id?: string;
     } = {}
   ): FSFile {
+    const now = Date.now(); // one timestamp: unedited files have createdAt === modifiedAt
     const file: FSFile = {
       id: options.id ?? genId(),
       kind: "file",
       name,
       parentId,
-      createdAt: Date.now(),
-      modifiedAt: Date.now(),
+      createdAt: now,
+      modifiedAt: now,
       fileType: options.fileType ?? "text",
       content: options.content ?? "",
       mimeType: options.mimeType ?? "text/plain",
@@ -142,13 +143,14 @@ export class FileSystemStore {
     name: string,
     options: { system?: boolean; id?: string } = {}
   ): FSFolder {
+    const now = Date.now(); // one timestamp: unedited files have createdAt === modifiedAt
     const folder: FSFolder = {
       id: options.id ?? genId(),
       kind: "folder",
       name,
       parentId,
-      createdAt: Date.now(),
-      modifiedAt: Date.now(),
+      createdAt: now,
+      modifiedAt: now,
       system: options.system ?? false,
     };
     this.nodes.set(folder.id, folder);
@@ -166,13 +168,14 @@ export class FileSystemStore {
       id?: string;
     } = {}
   ): FSShortcut {
+    const now = Date.now(); // one timestamp: unedited files have createdAt === modifiedAt
     const shortcut: FSShortcut = {
       id: options.id ?? genId(),
       kind: "shortcut",
       name,
       parentId,
-      createdAt: Date.now(),
-      modifiedAt: Date.now(),
+      createdAt: now,
+      modifiedAt: now,
       system: options.system ?? false,
       ...(options.targetAppId    !== undefined ? { targetAppId: options.targetAppId }       : {}),
       ...(options.targetFilePath !== undefined ? { targetFilePath: options.targetFilePath } : {}),
@@ -310,21 +313,39 @@ export class FileSystemStore {
       try {
         const entries = JSON.parse(raw) as [string, FSNode][];
         this.nodes = new Map<string, FSNode>(entries);
-        this.migrate();
         loaded = true;
       } catch {
         console.warn("[FS] Corrupt data, re-seeding");
       }
     }
-    if (!loaded) this.batch(() => seedFileSystem(this));
+    if (loaded) {
+      // A migration bug must never take the corrupt-data path: re-seeding
+      // would wipe the user's files.
+      try { this.migrate(); }
+      catch (e) { console.warn("[FS] Migration failed; keeping existing data", e); }
+    } else {
+      this.batch(() => seedFileSystem(this));
+    }
     this.importLegacy();
   }
 
   /** One-time import of settings older sessions kept outside the FS. */
   private importLegacy(): void {
-    if (hasLegacyShellSettings(this.adapter)) {
-      this.batch(() => importLegacyShellSettings(this, this.adapter));
+    if (!hasLegacyShellSettings(this.adapter)) return;
+    let importedKeys: string[] = [];
+    try {
+      this.batch(() => { importedKeys = importLegacyShellSettings(this, this.adapter); });
+    } catch (e) {
+      console.warn("[FS] Legacy settings import failed; old keys kept", e);
+      return;
     }
+    // Drop the old keys only once the imported tree is really in storage
+    // (a quota error makes the adapter skip the save silently).
+    if (this.adapter.getItem(FS_KEY) !== JSON.stringify([...this.nodes.entries()])) {
+      console.warn("[FS] Could not save imported legacy settings; old keys kept");
+      return;
+    }
+    for (const key of importedKeys) this.adapter.removeItem(key);
   }
 
   private migrate(): void {
@@ -998,9 +1019,10 @@ export class FileSystemStore {
       ];
       for (const [id, name, fileType, mimeType] of shellFiles) {
         if (!this.nodes.has(id)) {
+          const now = Date.now();
           this.nodes.set(id, {
             id, kind: "file", name, parentId: SYSTEM_ID,
-            createdAt: Date.now(), modifiedAt: Date.now(),
+            createdAt: now, modifiedAt: now,
             fileType, content: "", mimeType,
             system: false, readonly: false,
           } as FSFile);
