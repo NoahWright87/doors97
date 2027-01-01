@@ -5,6 +5,7 @@ import type { MenuBarMenu } from "../../components/MenuBar/MenuBar";
 import { useFS } from "./filesystem/FSContext";
 import { getNodeIcon, ROOT_ID, DUMPSTER_ID, type FSNode, type FSFile } from "./filesystem/types";
 import { fsStore } from "./filesystem/FileSystemStore";
+import { tosOnlyDialogText } from "../NsToS/standaloneExecutables";
 import "./FilesApp.css";
 
 interface FilesAppProps {
@@ -173,7 +174,7 @@ export default function FilesApp({
     if (file.appId) {
       if (file.appId === "tos-only") {
         showDialog(
-          "HELL.EXE must be launched from NS-TOS.\n\nOpen NS-TOS and type:\n  HELL.EXE\n\nDouble-clicking does not work.",
+          tosOnlyDialogText(file.name),
           { title: "Cannot Run Program", icon: "⛔" }
         );
         return;

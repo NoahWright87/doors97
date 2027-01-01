@@ -64,6 +64,7 @@ import {
 } from "./filesystem/types";
 import { applyTheme, loadThemeSettings } from "./themeSettings";
 import DesignApp from "../Design/DesignApp";
+import { tosOnlyDialogText } from "../NsToS/standaloneExecutables";
 import "./NsDoors97.css";
 
 // ── App registry ───────────────────────────────────────────────────────────────
@@ -626,7 +627,7 @@ export default function NsDoors97() {
     if (file.appId) {
       if (file.appId === "tos-only") {
         showDialog(
-          "HELL.EXE must be launched from NS-TOS.\n\nOpen NS-TOS and type:\n  cd EGO\n  HELL.EXE",
+          tosOnlyDialogText(file.name),
           { title: "Cannot Run Program", icon: "⛔" }
         );
         return;
