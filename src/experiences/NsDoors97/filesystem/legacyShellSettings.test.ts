@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { FileSystemStore } from "./FileSystemStore";
 import type { StorageAdapter } from "./StorageAdapter";
-import { SYSTEM_INI_ID, SCREENSAVER_SETTINGS_ID, BOOTLOG_ID, SYSTEM_ID, type FSNode } from "./types";
+import { SYSTEM_INI_ID, SCREENSAVER_SETTINGS_ID, BOOTLOG_ID, SYSTEM_ID, DOCUMENTS_ID, NS_ART_BACKUP_ID, ROOT_ID, type FSNode } from "./types";
 import { parseIni } from "./ini";
 import {
   LEGACY_DESKTOP_KEY, LEGACY_SCREENSAVER_KEY, LEGACY_BOOT_KEY,
@@ -113,5 +113,39 @@ describe("legacy shell settings import", () => {
     const ini = fs.getFile(SYSTEM_INI_ID)!;
     expect(ini.modifiedAt).toBe(ini.createdAt);
     expect(fs.getFile(BOOTLOG_ID)!.content).toBe("");
+  });
+
+  it("keeps the legacy keys when the imported tree can't be saved", () => {
+    class FullAdapter extends MemoryAdapter {
+      full = false;
+      setItem(key: string, value: string) { if (!this.full) super.setItem(key, value); }
+    }
+    const adapter = new FullAdapter();
+    adapter.setItem(LEGACY_SCREENSAVER_KEY, JSON.stringify(LEGACY_SCREENSAVER));
+    adapter.setItem(LEGACY_BOOT_KEY, "1700000000000");
+    adapter.full = true; // storage quota exceeded: saves are silently dropped
+
+    new FileSystemStore(adapter);
+    expect(adapter.getItem(LEGACY_SCREENSAVER_KEY)).toBe(JSON.stringify(LEGACY_SCREENSAVER));
+    expect(adapter.getItem(LEGACY_BOOT_KEY)).toBe("1700000000000");
+  });
+
+  it("keeps the user's files when a migration step throws, instead of re-seeding", () => {
+    const adapter = new MemoryAdapter();
+    const original = new FileSystemStore(adapter);
+    const keep = original.createFile(DOCUMENTS_ID, "keep.txt", { content: "mine" });
+    const documentCount = original.getChildren(DOCUMENTS_ID).length;
+
+    // A missing stable node sends migrate() walking down from C:\, where a
+    // damaged entry (a name that isn't a string) makes it throw.
+    const entries = (JSON.parse(adapter.getItem("ns97_fs_v1")!) as [string, unknown][])
+      .filter(([id]) => id !== NS_ART_BACKUP_ID);
+    entries.push(["fs:broken", { id: "fs:broken", kind: "folder", name: 5, parentId: ROOT_ID }]);
+    adapter.setItem("ns97_fs_v1", JSON.stringify(entries));
+
+    const reloaded = new FileSystemStore(adapter);
+    expect(reloaded.getFile(keep.id)?.content).toBe("mine");
+    // A re-seed would have added a second copy of every seeded document
+    expect(reloaded.getChildren(DOCUMENTS_ID).length).toBe(documentCount);
   });
 });
