@@ -1,0 +1,345 @@
+/* ── Tile editor form layout ──────────────────────────────────────── */
+
+.shmup-tile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: 720px;
+}
+.shmup-tile-form__toolbar {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.shmup-field--inline {
+  margin-bottom: 0;
+}
+
+/* ── Encounters list (inside the tile form) ───────────────────────────── */
+.shmup-encounter-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.shmup-encounter-list__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #fff;
+  border: 2px solid;
+  border-color: #808080 #ffffff #ffffff #808080;
+  padding: 6px 8px;
+  font-size: 8px;
+}
+/* A row that can expand to show inline fields below it (e.g. a Part's
+   Weapon list, WeaponForm expanded in place) rather than navigating away —
+   stacks its header row above the expanded content instead of the header's
+   own flex layout trying to wrap around it. */
+.shmup-encounter-list__row--stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+.shmup-encounter-list__row-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.shmup-weapon-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #808080;
+}
+
+/* ── Weapon pattern preview (WeaponPreview.tsx) ───────────────────────
+   A live animated canvas, not a static number readout — shmup bullet
+   patterns are hard to picture from arc/count/spacing fields alone. */
+.shmup-weapon-preview {
+  display: block;
+  margin: 0 auto 6px;
+  border: 2px solid;
+  border-color: #808080 #ffffff #ffffff #808080;
+  image-rendering: pixelated;
+}
+
+/* ── Unit movement preview (UnitMovementPreview.tsx) ──────────────────
+   The Stats tab's counterpart to the weapon preview above: a Unit lapping
+   a synthetic circuit forever, so Speed/Turn rate/Hitbox size are watched
+   rather than guessed at. The caption carries the one number the picture
+   can't (seconds per lap). */
+.shmup-unit-motion {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.shmup-unit-motion__canvas {
+  display: block;
+  border: 2px solid;
+  border-color: var(--win95-dark, #808080) var(--white, #fff) var(--white, #fff) var(--win95-dark, #808080);
+  image-rendering: pixelated;
+  max-width: 100%;
+}
+.shmup-unit-motion__caption {
+  font-size: 7px;
+  color: var(--purple-secondary, #5b2d8e);
+}
+/* Route picker: no one shape asks a Unit every question, so the preview
+   offers several (unitMovementPreview.ts's DEMO_ROUTES). */
+.shmup-unit-motion__route {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 8px;
+}
+.shmup-unit-motion__route .shmup-input {
+  font-size: 10px;
+  padding: 2px 4px;
+}
+.shmup-unit-motion__about {
+  font-family: "Courier New", Courier, monospace;
+  font-size: 11px;
+  color: #444;
+  text-align: center;
+  max-width: 260px;
+}
+
+/* ── Part position editor (PartPositionEditor.tsx) ────────────────────
+   Dimmed body sprite as a reference frame, the Part's own sprite
+   draggable on top, plus arrow-nudge buttons for pixel-precise placement
+   without needing a steady thumb on mobile. */
+.shmup-part-position {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.shmup-part-position__stage {
+  position: relative;
+  background: #180800;
+  border: 2px solid;
+  border-color: #808080 #ffffff #ffffff #808080;
+  touch-action: none;
+}
+.shmup-part-position__body {
+  position: absolute;
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+  opacity: 0.45;
+  filter: grayscale(0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 24px;
+  pointer-events: none;
+}
+.shmup-part-position__crosshair {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1px dashed #66ffee;
+  pointer-events: none;
+}
+.shmup-part-position__part {
+  position: absolute;
+  background-color: rgba(123, 61, 190, 0.35);
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+  border: 2px solid #7b3dbe;
+  border-radius: 50%;
+  color: #fff;
+  cursor: grab;
+  touch-action: none;
+}
+.shmup-part-position__nudge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.shmup-image-picker {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.shmup-image-picker__option {
+  width: 56px;
+  height: 56px;
+  background-color: #fff;
+  background-size: cover;
+  background-position: center;
+  border: 2px solid;
+  border-color: #808080 #ffffff #ffffff #808080;
+  cursor: pointer;
+  font-family: "Press Start 2P", monospace;
+  font-size: 6px;
+  color: #444;
+}
+.shmup-image-picker__option--active {
+  border-color: #cc4400;
+  border-width: 3px;
+  box-shadow: 0 0 0 1px #cc4400;
+}
+
+/* ── Tile schematic preview ───────────────────────────────────────── */
+
+.shmup-tile-preview {
+  overflow-x: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.shmup-tile-preview__grid {
+  display: grid;
+  grid-template-rows: auto 70px auto;
+  gap: 2px;
+  background: #808080;
+  padding: 2px;
+  width: max-content;
+}
+.shmup-tile-preview--edit .shmup-tile-preview__grid {
+  grid-template-rows: auto min(50vw, 220px) auto;
+}
+
+.shmup-tile-preview__corner {
+  background: #808080;
+}
+
+.shmup-tile-preview__edge {
+  background: #ffffcc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 7px;
+  text-align: center;
+  overflow: hidden;
+  word-break: break-all;
+  padding: 4px 2px;
+  min-height: 24px;
+}
+.shmup-tile-preview__edge--hardwall {
+  background: #333;
+  color: #fff;
+}
+.shmup-tile-preview__edge--editable {
+  padding: 3px;
+  background: #fff;
+}
+.shmup-tile-preview--edit .shmup-tile-preview__edge--editable {
+  padding: 5px;
+}
+/* West/east cells are a narrow column -- writing-mode (not transform:rotate)
+   turns the text/control sideways so it's actually legible. transform:rotate
+   was tried first but a select's *unrotated* width has to be huge to read
+   as tall once rotated, which overflows a flex-centered cell and rotates
+   around a badly-offset center -- writing-mode lays it out correctly the
+   first time, no oversized-then-rotated box to mis-position. */
+.shmup-tile-preview__edge--vertical {
+  overflow: hidden;
+}
+.shmup-tile-preview__edge-text--vertical {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  white-space: nowrap;
+}
+
+.shmup-edge-select {
+  width: 100%;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 11px;
+  padding: 3px;
+  border: 2px solid;
+  border-color: #808080 #ffffff #ffffff #808080;
+  background: #fff;
+  color: #000;
+}
+.shmup-tile-preview--edit .shmup-edge-select {
+  font-size: 14px;
+  padding: 6px;
+}
+.shmup-edge-select--adding {
+  background: #ffffcc;
+}
+/* Sideways so the full tag/option text is legible in a narrow west/east
+   column. width/height 100% fills the cell naturally -- no per-size magic
+   numbers needed, unlike the transform:rotate approach this replaced.
+   Padding is cut down from the base/edit rules: the column is only
+   26-40px wide (now the *inline* direction), so the normal 3-6px padding
+   ate most of the space, leaving room for only the dropdown arrow. */
+.shmup-edge-select--vertical {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  width: 100%;
+  height: 100%;
+}
+.shmup-edge-select.shmup-edge-select--vertical,
+.shmup-tile-preview--edit .shmup-edge-select.shmup-edge-select--vertical {
+  padding: 2px 1px;
+}
+
+.shmup-tile-preview__body {
+  position: relative;
+  display: flex;
+}
+.shmup-tile-preview__body--empty {
+  background-color: #999;
+}
+
+/* One cell per footprint column -- each shows a full copy of the tile's
+   art, scaled to fill its own square (not a small repeating pattern). */
+.shmup-tile-preview__cell {
+  flex: 1 1 0;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+.shmup-tile-preview__body--empty .shmup-tile-preview__cell {
+  background-image: repeating-linear-gradient(45deg, #888 0, #888 8px, #999 8px, #999 16px);
+}
+
+.shmup-tile-preview__label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #fff;
+  text-shadow: 1px 1px 0 #000;
+  font-size: 8px;
+  text-align: center;
+  pointer-events: none;
+}
+.shmup-tile-preview--edit .shmup-tile-preview__label {
+  font-size: 11px;
+}
+.shmup-tile-preview__name {
+  word-break: break-word;
+  background: rgba(0, 0, 0, 0.55);
+  padding: 2px 4px;
+}
+.shmup-tile-preview__badge {
+  font-size: 6px;
+  background: #000;
+  padding: 2px 4px;
+}

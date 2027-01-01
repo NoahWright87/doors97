@@ -1,0 +1,361 @@
+/* ── Tag graph ─────────────────────────────────────────────────────── */
+
+.shmup-tag-graph__canvas-wrap {
+  border: 2px solid;
+  border-color: #808080 #ffffff #ffffff #808080;
+  background: #180800;
+  margin-bottom: 10px;
+}
+.shmup-tag-graph__canvas {
+  display: block;
+  width: 100%;
+  height: 380px;
+  touch-action: none; /* dragging a node shouldn't also scroll the page */
+  cursor: grab;
+}
+.shmup-tag-graph__panel {
+  background: #c0c0c0;
+  border: 2px solid;
+  border-color: #ffffff #808080 #808080 #ffffff;
+  padding: 8px;
+}
+
+/* ── Encounter editor: pinned head + tabs (mobile scroll-and-deselect fix) ──
+   EncounterTimeline + the canvas viewport stick to the top of the scroll
+   container as one unit; everything else (Basics/Add/Step/Attack/Scaling)
+   is a tab below, so there's rarely anything to scroll past to reach a
+   selected node's settings. */
+/* ─────────────────────────────────────────────────────────────────────────
+   Height-locked layouts, ONE scroll region — used by both the encounter editor
+   (`.shmup-enc-fill`) and the library browser (`.shmup-lib`), which have the
+   same shape: a pinned head over a single scrolling body.
+
+   What this replaces: the head was `position: sticky; top: 0`, which never
+   engaged, because `.shmup-editor` sets `overflow-y: auto` and therefore
+   *is* the head's nearest scrollport — while the element that actually
+   scrolls is `.standalone-page`, further out. Sticky only reacts to its own
+   scrollport, so the "pinned" timeline + canvas scrolled away completely
+   (measured: 421px tall, gone by 600px of scroll), and you ended up editing
+   dials with no map on screen. Meanwhile the page grew to ~1400px and the
+   panel got a 175px slot, so there were two nested vertical scrolls fighting
+   over one gesture.
+
+   Now: the editor column fills the window, the head is a normal (non-sticky)
+   flex child that simply can't scroll away, and `.shmup-enc-tab-content` is
+   the only vertical scroller. `:has()` is a progressive enhancement — without
+   it the chain just falls back to the old content-height behaviour rather
+   than breaking. ───────────────────────────────────────────────────────── */
+.standalone-page:has(.shmup-enc-fill),
+.standalone-page:has(.shmup-lib) {
+  align-items: stretch;
+}
+.standalone-page:has(.shmup-enc-fill) .standalone-window,
+.standalone-page:has(.shmup-lib) .standalone-window {
+  height: 100%;
+  min-height: 0;
+}
+.standalone-page:has(.shmup-enc-fill) .standalone-window__content,
+.standalone-page:has(.shmup-lib) .standalone-window__content,
+.window__content:has(.shmup-enc-fill),
+.window__content:has(.shmup-lib) {
+  flex: 1;
+  min-height: 0;
+  align-self: stretch;
+}
+.shmup-editor:has(.shmup-enc-fill),
+.shmup-editor:has(.shmup-lib) {
+  overflow-y: hidden;
+}
+.shmup-editor:has(.shmup-enc-fill) .shmup-editor__body,
+.shmup-editor:has(.shmup-lib) .shmup-editor__body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.shmup-enc-fill {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Touch devices: claw back the chrome padding wrapping the height-locked
+   column. On a 664px phone viewport 101px sat above the timeline before any
+   content did — editor padding, the heading's margin, and the body's padding,
+   each individually reasonable and collectively a sixth of the screen. Scoped
+   to `(pointer: coarse)` and to the encounter editor, so the tile/unit editors
+   and desktop keep their roomier spacing. */
+@media (pointer: coarse) {
+  .shmup-editor:has(.shmup-enc-fill),
+  .shmup-editor:has(.shmup-lib) {
+    padding: 4px;
+    gap: 4px;
+  }
+  .shmup-editor:has(.shmup-enc-fill) .shmup-editor__heading,
+  .shmup-editor:has(.shmup-lib) .shmup-editor__heading {
+    margin-bottom: 2px;
+  }
+  .shmup-editor:has(.shmup-enc-fill) .shmup-editor__body,
+  .shmup-editor:has(.shmup-lib) .shmup-editor__body {
+    padding: 4px;
+  }
+  .shmup-enc-fill {
+    gap: 6px;
+  }
+  .shmup-enemy-canvas-viewport {
+    height: 26vh;
+  }
+  .shmup-enc-fill--panel .shmup-enemy-canvas-viewport {
+    height: 13vh;
+  }
+}
+
+/* Deliberately NO z-index. A flex item with one creates a stacking context even
+   when statically positioned, which trapped the Embiggen fullscreen canvas
+   (`.shmup-enc-viewport-pin--embiggen`, z-index 1000) *inside* this head — so
+   its 1000 only ranked it against its own siblings, and the Save/Cancel footer
+   (z-index 20, same level as this head, later in DOM order) painted on top of
+   the fullscreen canvas, over the minimap and zoom buttons. The head needed the
+   z-index back when it was `position: sticky` and content scrolled under it;
+   nothing scrolls under it now that the column is height-locked. */
+.shmup-enc-sticky-head {
+  background: #c0c0c0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 4px;
+  border-bottom: 2px solid #808080;
+  flex: 0 0 auto;
+}
+
+.shmup-enc-viewport-pin {
+  position: relative;
+}
+.shmup-enc-viewport-pin--embiggen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: #180800;
+  padding: 4px;
+}
+
+.shmup-canvas-corner {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+.shmup-canvas-corner--top-left {
+  top: 6px;
+  left: 6px;
+}
+.shmup-canvas-corner--top-right {
+  top: 6px;
+  right: 6px;
+}
+.shmup-canvas-corner-btn {
+  width: 26px;
+  height: 26px;
+  font-family: "Press Start 2P", monospace;
+  font-size: 12px;
+  background: #c0c0c0;
+  border: 2px solid;
+  border-color: #ffffff #808080 #808080 #ffffff;
+  cursor: pointer;
+  padding: 0;
+}
+
+/* Play Test — the one corner button that leaves the editor entirely, so it
+   gets the orange raised treatment rather than the neutral gray chrome. */
+.shmup-canvas-corner-btn--play {
+  background: #ff6b00;
+  border-color: #ffcc88 #664400 #664400 #ffcc88;
+  color: #ffffff;
+}
+
+.shmup-canvas-corner-btn--play:disabled {
+  background: #c0c0c0;
+  border-color: #ffffff #808080 #808080 #ffffff;
+  color: #808080;
+  cursor: default;
+}
+
+.shmup-enc-tabbar {
+  display: flex;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.shmup-enc-tab-btn {
+  font-family: "Press Start 2P", monospace;
+  font-size: 8px;
+  padding: 7px 9px;
+  background: #c0c0c0;
+  border: 2px solid;
+  border-color: #ffffff #808080 #808080 #ffffff;
+  cursor: pointer;
+  color: #000;
+}
+.shmup-enc-tab-btn--active {
+  border-color: #808080 #ffffff #ffffff #808080;
+  background: #d4d0c8;
+}
+/* The tab strip owns all remaining height, and its content pane is the single
+   vertical scroller in the editor (see the height-lock block above). */
+.shmup-enc-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.shmup-enc-tab-content {
+  background: #d4d0c8;
+  border: 2px solid;
+  border-color: #808080 #ffffff #ffffff #808080;
+  padding: 8px;
+  min-height: 70px;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  /* Keeps a flick inside the panel from chaining out to the page/desktop once
+     it bottoms out — the panel is the only thing that should scroll here. */
+  overscroll-behavior: contain;
+}
+
+/* Pushed to the far right of the tab strip: the panel/map height trade-off
+   (`panelExpanded`). Not a tab, so it never takes the --active treatment. */
+.shmup-enc-tab-btn--grow {
+  margin-left: auto;
+}
+
+/* The maxCount > 1 reveal in UnitScalingPanel, grouped so it reads as one
+   section opening rather than a dozen controls appearing at scattered depths.
+   The inset bevel + label is the visual cue that these belong to the dial
+   immediately above them. */
+.shmup-scaling-more {
+  border: 2px solid;
+  border-color: #808080 #ffffff #ffffff #808080;
+  background: #c9c5bd;
+  padding: 6px;
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.shmup-scaling-more__title {
+  font-size: 8px;
+  color: #5b2d8e;
+}
+/* One dial-row tall regardless of which positioning shape is selected, so
+   switching Curve/V/Grid/Ring never displaces the controls below. */
+.shmup-scaling-shape-slot {
+  min-height: 79px;
+}
+.shmup-scaling-shape-slot .shmup-dial-grid {
+  margin-bottom: 0;
+}
+
+.shmup-dial-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.shmup-dial-with-clear {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+.shmup-dial-clear-btn {
+  width: 18px;
+  height: 18px;
+  font-size: 9px;
+  line-height: 1;
+  background: #c0c0c0;
+  border: 2px solid;
+  border-color: #ffffff #808080 #808080 #ffffff;
+  cursor: pointer;
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+.shmup-readout {
+  font-family: "Courier New", Courier, monospace;
+  font-size: 11px;
+  margin: 4px 0;
+}
+.shmup-readout__label {
+  opacity: 0.7;
+  margin-right: 8px;
+}
+.shmup-readout__value {
+  font-weight: bold;
+}
+
+.shmup-enc-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  background: #c0c0c0;
+  padding-top: 6px;
+  border-top: 2px solid #808080;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  /* Save/Cancel must never be the thing that gets compressed out of the
+     height-locked column. */
+  flex: 0 0 auto;
+}
+
+/* ── Help modal (ShmupEditor.tsx) ─────────────────────────────────── */
+.shmup-help-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.shmup-help-modal {
+  background: #c0c0c0;
+  border: 2px solid;
+  border-color: #ffffff #808080 #808080 #ffffff;
+  max-width: 420px;
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 10px;
+}
+.shmup-help-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid #808080;
+}
+.shmup-help-modal__list {
+  margin: 0;
+  padding-left: 16px;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.shmup-help-modal__list li {
+  margin-bottom: 8px;
+}
+.shmup-help-modal__body {
+  font-family: "Courier New", Courier, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0 0 12px;
+}
+.shmup-tag-graph__panel-title {
+  font-size: 8px;
+  margin: 0 0 8px;
+  text-transform: uppercase;
+  color: #cc4400;
+}
