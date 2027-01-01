@@ -13,7 +13,9 @@
     "preview": "vite preview",
     "test": "playwright test",
     "test:update": "playwright test --update-snapshots",
-    "test:unit": "vitest run"
+    "test:unit": "vitest run",
+    "check:storage": "node scripts/check-storage-boundary.mjs",
+    "test:storage-boundary": "node --test scripts/storage-boundary/check-storage-boundary.test.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

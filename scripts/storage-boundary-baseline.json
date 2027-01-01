@@ -1,0 +1,67 @@
+{
+  "games/shmup/src/save/doorsFsSaveStore.ts": {
+    "\"ns97_fs_v1\" (filesystem blob key)": 1,
+    "localStorage": 2
+  },
+  "games/shmup/src/save/localSaveStore.ts": {
+    "localStorage": 5
+  },
+  "games/shmup/src/sprites/fsOverride.ts": {
+    "\"ns97_fs_v1\" (filesystem blob key)": 1,
+    "localStorage": 1
+  },
+  "games/shmup/src/systems/career/persistence.ts": {
+    "localStorage": 1
+  },
+  "games/shmup/src/systems/encounters/authoredContent.ts": {
+    "\"ns97_fs_v1\" (filesystem blob key)": 1,
+    "localStorage": 1
+  },
+  "games/shmup/src/systems/encounters/authoredLevel.ts": {
+    "\"ns97_fs_v1\" (filesystem blob key)": 1,
+    "localStorage": 1
+  },
+  "src/experiences/Cards/Blackjack.tsx": {
+    "localStorage": 2
+  },
+  "src/experiences/Cards/CardsLauncher.tsx": {
+    "localStorage": 2
+  },
+  "src/experiences/Cards/FreeCell.tsx": {
+    "localStorage": 3
+  },
+  "src/experiences/Cards/Hearts.tsx": {
+    "localStorage": 4
+  },
+  "src/experiences/Cards/Klondike.tsx": {
+    "localStorage": 3
+  },
+  "src/experiences/Cards/Memory.tsx": {
+    "localStorage": 4
+  },
+  "src/experiences/Cards/Pyramid.tsx": {
+    "localStorage": 5
+  },
+  "src/experiences/Cards/War.tsx": {
+    "localStorage": 4
+  },
+  "src/experiences/DuckHunt/DuckHunt.tsx": {
+    "localStorage": 2
+  },
+  "src/experiences/MidiEditor/MidiEditor.tsx": {
+    "localStorage": 7
+  },
+  "src/experiences/NsArt/NsArt.tsx": {
+    "localStorage": 2
+  },
+  "src/experiences/NsDoors97/SoundRecorder.tsx": {
+    "indexedDB": 1,
+    "localStorage": 4
+  },
+  "src/experiences/TicTacToe/TicTacToe.tsx": {
+    "localStorage": 2
+  },
+  "src/experiences/TypingRacer/TypingRacer.tsx": {
+    "localStorage": 2
+  }
+}

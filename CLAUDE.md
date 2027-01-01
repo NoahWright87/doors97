@@ -233,7 +233,7 @@ This is intentional design. Users can open files in the fake OS and make changes
 
 ### The mandatory rule
 
-**Every new app or experience that saves any data MUST use `fsStore`. No direct `localStorage` calls, no custom IndexedDB stores, no other mechanism.** If audio data is too large for the FS (Sound Recorder), store it in IDB but register a metadata FSFile in the FS so it appears in the file browser.
+**Every new app or experience that saves any data MUST use `fsStore`. No direct `localStorage` calls, no custom IndexedDB stores, no other mechanism.** This is enforced by `npm run check:storage` in CI: raw storage access outside `src/experiences/NsDoors97/filesystem/` fails the build unless it is already listed as debt in `scripts/storage-boundary-baseline.json` (which may only shrink). If audio data is too large for the FS (Sound Recorder), store it in IDB but register a metadata FSFile in the FS so it appears in the file browser.
 
 ### Well-known folder IDs (from `filesystem/types.ts`)
 
